@@ -229,6 +229,27 @@ impl TransliterationSidecar {
     }
 }
 
+/// quick-xml reports each entity reference as a separate event. Join one text run so a
+/// word such as `R&amp;B` stays one token.
+fn read_text_run<'i>(
+    reader: &mut NsReader<&'i [u8]>,
+    mut event: Event<'i>,
+) -> Result<(String, Event<'i>)> {
+    let mut text = String::new();
+    loop {
+        match event {
+            Event::Text(e) => text.push_str(&e.into_inner()),
+            Event::GeneralRef(e) => {
+                text.push_str(&quick_xml::escape::unescape(&format!("&{};", e.as_ref()))?)
+            }
+            next => return Ok((text, next)),
+        }
+        event = reader
+            .read_event()
+            .map_err(|e| anyhow::anyhow!("TTML parse error: {e}"))?;
+    }
+}
+
 pub fn parse_ttml(ttml: &str) -> Result<Vec<LyricLine>> {
     let trimmed = ttml.trim();
     if !trimmed.contains('<') {
@@ -269,9 +290,16 @@ pub fn parse_ttml(ttml: &str) -> Result<Vec<LyricLine>> {
     let mut span_timing_stack: Vec<(Option<u64>, Option<u64>)> = Vec::new();
     let mut span_ruby_text_stack: Vec<bool> = Vec::new();
 
+    let mut pending = None;
     loop {
-        match reader.read_event() {
-            Ok(Event::Start(e)) => {
+        let event = match pending.take() {
+            Some(event) => event,
+            None => reader
+                .read_event()
+                .map_err(|e| anyhow::anyhow!("TTML parse error: {e}"))?,
+        };
+        match event {
+            Event::Start(e) => {
                 let tag_str = e.name().into_inner();
                 if is_metadata(reader.resolver().resolve_element(e.name()).0) {
                     agents.on_start(local_tag_name(tag_str), &e)?;
@@ -388,8 +416,9 @@ pub fn parse_ttml(ttml: &str) -> Result<Vec<LyricLine>> {
                     }
                 }
             }
-            Ok(Event::Text(e)) => {
-                let text = e.into_inner();
+            first @ (Event::Text(_) | Event::GeneralRef(_)) => {
+                let (text, next) = read_text_run(&mut reader, first)?;
+                pending = Some(next);
                 if text.is_empty() {
                     continue;
                 }
@@ -450,7 +479,7 @@ pub fn parse_ttml(ttml: &str) -> Result<Vec<LyricLine>> {
                     text_buf.push_str(&text);
                 }
             }
-            Ok(Event::End(e)) => {
+            Event::End(e) => {
                 let tag_str = e.name().into_inner();
                 if is_metadata(reader.resolver().resolve_element(e.name()).0) {
                     agents.on_end(local_tag_name(tag_str));
@@ -538,19 +567,15 @@ pub fn parse_ttml(ttml: &str) -> Result<Vec<LyricLine>> {
                     }
                 }
             }
-            Ok(Event::Empty(e)) => {
+            Event::Empty(e) => {
                 let local = local_tag_name(e.name().into_inner());
                 if is_metadata(reader.resolver().resolve_element(e.name()).0) {
                     agents.on_start(local, &e)?;
                     agents.on_end(local);
                 }
             }
-            Ok(Event::CData(e)) => agents.push_text(&e),
-            Ok(Event::GeneralRef(e)) => {
-                agents.push_reference(e.as_ref())?;
-            }
-            Ok(Event::Eof) => break,
-            Err(e) => bail!("TTML parse error: {e}"),
+            Event::CData(e) => agents.push_text(&e),
+            Event::Eof => break,
             _ => {}
         }
     }
@@ -650,6 +675,21 @@ fn parse_seconds_and_ms(s: &str) -> Option<(u64, u64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn entity_references_stay_inside_their_word_span() {
+        let ttml = r#"<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="00:00:01.000" end="00:00:03.000"><span begin="00:00:01.000" end="00:00:02.000">R&amp;B </span><span begin="00:00:02.000" end="00:00:03.000">&lt;3&#x21;</span></p></div></body></tt>"#;
+        let line = &parse_ttml(ttml).unwrap()[0];
+        assert_eq!(line.text, "R&B <3!");
+        let words: Vec<_> = line
+            .words
+            .as_ref()
+            .unwrap()
+            .iter()
+            .map(|w| w.text.as_str())
+            .collect();
+        assert_eq!(words, ["R&B", "<3!"]);
+    }
 
     #[test]
     fn parse_minimal_ttml_one_line() {

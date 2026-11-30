@@ -62,14 +62,6 @@ impl Agents {
         }
     }
 
-    pub fn push_reference(&mut self, reference: &str) -> anyhow::Result<()> {
-        if self.in_name {
-            self.name
-                .push_str(&quick_xml::escape::unescape(&format!("&{reference};"))?);
-        }
-        Ok(())
-    }
-
     pub fn on_end(&mut self, local: &str) {
         match local {
             "name" if self.in_name => {

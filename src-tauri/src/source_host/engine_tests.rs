@@ -37,6 +37,40 @@ async fn external_source_bundle_contract_runs_in_sandbox() {
         .await
         .unwrap();
     assert_eq!(description["contract_passed"], true);
+    if let Some(expected) = description.get("contract_expected_lyrics").cloned() {
+        use crate::catalog::{PluginStreamingSource, StreamingPreviewOutcome, StreamingSource};
+        let (host, source_id, data) = (
+            host.clone(),
+            manifest.source_id.clone(),
+            root.path().to_owned(),
+        );
+        tauri::async_runtime::spawn_blocking(move || {
+            let source = PluginStreamingSource::open(host, source_id, data).unwrap();
+            let StreamingPreviewOutcome::Multitrack(resolved) = source.preview("1").unwrap() else {
+                panic!("expected multitrack preview");
+            };
+            assert_eq!(resolved.container.format, "kit_mux_v1");
+            let stems: Vec<_> = resolved
+                .stems
+                .iter()
+                .map(|stem| (stem.id.as_str(), stem.entry_id, stem.label.as_deref()))
+                .collect();
+            assert_eq!(
+                stems,
+                [
+                    ("accompaniment", 2, None),
+                    ("backing_vocal", 3, None),
+                    ("lead_vocal_0", 4, Some("Alice & Co")),
+                    ("lead_vocal_1", 5, Some("Bob")),
+                ]
+            );
+            let ttml = source.lyrics("1").unwrap().unwrap();
+            let parsed = crate::lyrics::ttml_parser::parse_ttml(&ttml).unwrap();
+            assert_eq!(serde_json::to_value(parsed).unwrap(), expected);
+        })
+        .await
+        .unwrap();
+    }
     host.set_enabled(&manifest.source_id, false, false)
         .await
         .unwrap();
