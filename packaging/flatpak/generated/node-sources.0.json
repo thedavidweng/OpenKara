@@ -1372,9 +1372,9 @@
   },
   {
     "type": "file",
-    "url": "https://registry.npmjs.org/@vitest/coverage-v8/-/coverage-v8-5.1.2.tgz",
-    "sha512": "546d092efd13e24af57d1e9001f7bc3d3a2ef85adce2dd2ee23fa82a00c7ddd8c9a456b0cc17c6c97d78ff3e7a357a024cd7a6dce12987308985ce03904eb6c5",
-    "dest-filename": "@vitest__coverage-v8-5.1.2.tgz",
+    "url": "https://registry.npmjs.org/@vitest/coverage-v8/-/coverage-v8-5.1.0.tgz",
+    "sha512": "398f5a4a10501b928e230db30a8f5f0e808723d44796234727ffe733b9ba8c6838d47ca47bd24e19699e3252bbe31604aecc4ca0af26201de001e13215503b2c",
+    "dest-filename": "@vitest__coverage-v8-5.1.0.tgz",
     "dest": "flatpak-node/pnpm-tarballs"
   },
   {
@@ -1400,13 +1400,6 @@
   },
   {
     "type": "file",
-    "url": "https://registry.npmjs.org/@vitest/mocker/-/mocker-5.1.2.tgz",
-    "sha512": "50673def0508cb4262dbef46c731c42623a18b091aba4804ed561c50d9e3a57dec5a7c10f17a2098d5d7e16c8eba4c5880a6fc361d9715aeca21dd198e999585",
-    "dest-filename": "@vitest__mocker-5.1.2.tgz",
-    "dest": "flatpak-node/pnpm-tarballs"
-  },
-  {
-    "type": "file",
     "url": "https://registry.npmjs.org/@vitest/pretty-format/-/pretty-format-5.1.0.tgz",
     "sha512": "211c7999cdf40ab173c8c3678ba499290d6be7792fd38f4c72fbe4d166d6703e8f533fdb1631b8cd8bf42a8b1001ea273e91a9e56c6a60132a75239f25fbd55b",
     "dest-filename": "@vitest__pretty-format-5.1.0.tgz",
@@ -1424,13 +1417,6 @@
     "url": "https://registry.npmjs.org/@vitest/spy/-/spy-5.1.0.tgz",
     "sha512": "d833cee4e30758aac19e00be7c299342a7a6345d2089d461a779716c1991856f8cd5726b7e03e9a8da9655ebd7b67d9fdae7c3e59691d41e81eb8d5a025717e4",
     "dest-filename": "@vitest__spy-5.1.0.tgz",
-    "dest": "flatpak-node/pnpm-tarballs"
-  },
-  {
-    "type": "file",
-    "url": "https://registry.npmjs.org/@vitest/spy/-/spy-5.1.2.tgz",
-    "sha512": "3d0974ff7fa9f46698ef5f8c1f2c0dea8c877cb8550c3e6471b9bba0d465740d85d04c4c5374bc450767a6d789f6014074ae4fe8a0a013a2ea0a9520cb9ecacc",
-    "dest-filename": "@vitest__spy-5.1.2.tgz",
     "dest": "flatpak-node/pnpm-tarballs"
   },
   {
@@ -2492,9 +2478,9 @@
   },
   {
     "type": "file",
-    "url": "https://registry.npmjs.org/vitest/-/vitest-5.1.2.tgz",
-    "sha512": "5486b6c17576d3c5ab69751bcc7f9d414ac6705a4fb9a89103c1e58574bc47afeccbd7329f0e8e32a1a3f1f980947d61a2dee1b930ad594135e3e15d5d4dde2f",
-    "dest-filename": "vitest-5.1.2.tgz",
+    "url": "https://registry.npmjs.org/vitest/-/vitest-5.1.0.tgz",
+    "sha512": "33398d167af06bcbfc945d5b2f1c37509e04444c153956fbe55a8966650346327a125b8aff1f6d87ba936da783938d56c44d46c56aa64d771db1fa1b7c7e6c38",
+    "dest-filename": "vitest-5.1.0.tgz",
     "dest": "flatpak-node/pnpm-tarballs"
   },
   {
