@@ -412,8 +412,8 @@ fn dynamic_decoders_run_beside_a_resuming_download() {
             )
         })
         .collect();
-    let stems =
-        dynamic_stems::spawn_dynamic_stem_decoders(channels).expect("probe while downloading");
+    let stems = dynamic_stems::spawn_dynamic_stem_decoders(channels, Arc::new(|| true))
+        .expect("probe while downloading");
     assert!(matches!(stems.track, StreamingTrack::DynamicStems { .. }));
     let deadline = std::time::Instant::now() + Duration::from_secs(3);
     while !stems.track.consumers().iter().all(|c| c.is_eof()) {

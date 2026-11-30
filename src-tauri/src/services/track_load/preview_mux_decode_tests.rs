@@ -83,7 +83,10 @@ fn dynamic_ogg_starts_before_tail_and_seeks_before_and_after_eof() {
         })
         .collect();
     let (tx, rx) = mpsc::channel();
-    let starter = thread::spawn(move || tx.send(spawn_dynamic_stem_decoders(sources)).unwrap());
+    let starter = thread::spawn(move || {
+        tx.send(spawn_dynamic_stem_decoders(sources, Arc::new(|| true)))
+            .unwrap()
+    });
     let result = match rx.recv_timeout(Duration::from_secs(1)) {
         Ok(result) => result.unwrap(),
         Err(error) => {

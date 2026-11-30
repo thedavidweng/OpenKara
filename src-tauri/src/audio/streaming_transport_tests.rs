@@ -93,3 +93,88 @@ fn pending_seek_is_not_a_drained_eof() {
     let track = StreamingTrack::Single { consumer };
     assert!(!track.all_eof_and_drained());
 }
+
+/// Holds a shared token so a test can see when the decode thread drops its source.
+struct TokenSource {
+    inner: std::io::Cursor<Vec<u8>>,
+    _token: Arc<()>,
+}
+
+impl std::io::Read for TokenSource {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.inner.read(buf)
+    }
+}
+
+impl Seek for TokenSource {
+    fn seek(&mut self, position: SeekFrom) -> std::io::Result<u64> {
+        self.inner.seek(position)
+    }
+}
+
+impl symphonia::core::io::MediaSource for TokenSource {
+    fn is_seekable(&self) -> bool {
+        true
+    }
+
+    fn byte_len(&self) -> Option<u64> {
+        Some(self.inner.get_ref().len() as u64)
+    }
+}
+
+fn token_source(token: &Arc<()>) -> Box<TokenSource> {
+    Box::new(TokenSource {
+        inner: std::io::Cursor::new(std::fs::read(fixture()).unwrap()),
+        _token: Arc::clone(token),
+    })
+}
+
+fn flag_predicate(flag: &Arc<AtomicBool>) -> KeepParked {
+    let flag = Arc::clone(flag);
+    Arc::new(move || flag.load(Ordering::Acquire))
+}
+
+const PARKED_EXIT_BUDGET: Duration = Duration::from_millis(100);
+
+#[test]
+fn parked_eof_worker_stays_seekable_then_exits_and_drops_its_source_with_consumer_held() {
+    let reference = super::super::decode::decode_file(&fixture()).unwrap();
+    let metadata = probe_stream_metadata(&fixture()).unwrap();
+    let token = Arc::new(());
+    let keep = Arc::new(AtomicBool::new(true));
+    let (mut consumer, handle) = spawn_decode_producer_from_source(
+        token_source(&token),
+        Some("wav"),
+        &metadata,
+        ProxyConfig::none(),
+        flag_predicate(&keep),
+    )
+    .unwrap();
+    wait_until(|| consumer.is_eof());
+    assert!(!handle.is_finished());
+    assert_eq!(Arc::strong_count(&token), 2);
+
+    consumer.seek_target().store(22_050, Ordering::Release);
+    wait_until(|| {
+        if consumer.needs_flush() {
+            consumer.acknowledge_flush();
+        }
+        consumer.is_eof() && !consumer.seek_pending()
+    });
+    let mut output = vec![0.0; consumer.available_samples()];
+    consumer.pop_samples(&mut output);
+    assert_eq!(output, reference.samples[44_100..]);
+    assert!(!handle.is_finished(), "an active preview stays seekable");
+
+    keep.store(false, Ordering::Release);
+    let stopped = Instant::now();
+    wait_until(|| handle.is_finished());
+    assert!(
+        stopped.elapsed() < PARKED_EXIT_BUDGET,
+        "{:?}",
+        stopped.elapsed()
+    );
+    handle.join().unwrap().unwrap();
+    assert_eq!(Arc::strong_count(&token), 1, "the source was not released");
+    drop(consumer);
+}

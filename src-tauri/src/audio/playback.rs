@@ -11,6 +11,10 @@ const FADE_DURATION: Duration = Duration::from_millis(50);
 #[path = "playback_pitch_tempo_tests.rs"]
 mod pitch_tempo_tests;
 
+#[cfg(test)]
+#[path = "playback_streaming_clock_tests.rs"]
+mod streaming_clock_tests;
+
 /// 8ms is short enough to be perceptually transparent while masking any
 /// amplitude discontinuity at the new playback position.
 const SEEK_FADE_DURATION: Duration = Duration::from_millis(8);
@@ -425,10 +429,12 @@ impl PlaybackController {
             .current_track
             .as_mut()
             .expect("track existence checked before generation bump");
-        let clamped_ms = if track.duration_ms() == 0 {
+        // A streamed duration is an estimate that rendering can outrun.
+        let bound_ms = track.duration_ms().max(track.position_ms());
+        let clamped_ms = if bound_ms == 0 {
             target_ms
         } else {
-            target_ms.min(track.duration_ms())
+            target_ms.min(bound_ms)
         };
         let sample_rate = f64::from(track.transport_sample_rate_hz());
         let target_frame = (clamped_ms as f64 * sample_rate / 1000.0) as u64;
@@ -689,32 +695,25 @@ impl PlaybackController {
     }
 
     pub fn snapshot(&mut self) -> PlaybackStateSnapshot {
-        self.finalize_streaming_natural_end();
+        // One verdict per snapshot: the decoder can change the drained state
+        // between two reads.
+        let natural_end = self.finalize_streaming_natural_end();
+        let dsp_pending = self.dsp_pending;
         if let Some(track) = self.current_track.as_mut() {
             let raw_position = track.position_ms();
-            let duration_ms = if track.streaming.is_some()
-                && (self.dsp_pending || !track.streaming.as_ref().unwrap().all_eof_and_drained())
-            {
-                track.duration_ms().max(raw_position.saturating_add(1))
-            } else {
-                track.duration_ms()
-            };
+            let stream_open = track.streaming.is_some() && !natural_end;
+            if stream_open {
+                track.original_audio.duration_ms =
+                    track.duration_ms().max(raw_position.saturating_add(1));
+            }
+            let duration_ms = track.duration_ms();
 
             let position_ms = if duration_ms > 0 && raw_position >= duration_ms {
-                if !self.dsp_pending
-                    && track
-                        .streaming
-                        .as_ref()
-                        .is_none_or(|s| s.all_eof_and_drained())
-                {
+                let holding_end = dsp_pending || stream_open;
+                if !holding_end {
                     track.is_playing = false;
                 }
-                if self.dsp_pending
-                    || track
-                        .streaming
-                        .as_ref()
-                        .is_some_and(|s| !s.all_eof_and_drained())
-                {
+                if holding_end {
                     duration_ms.saturating_sub(1)
                 } else {
                     duration_ms
@@ -978,18 +977,20 @@ impl PlaybackController {
         }
     }
 
-    pub(crate) fn finalize_streaming_natural_end(&mut self) {
+    /// True when every streamed stem is drained at its end. The rendered
+    /// length then replaces the estimated duration before the end is published.
+    pub(crate) fn finalize_streaming_natural_end(&mut self) -> bool {
         if self.dsp_pending {
-            return;
+            return false;
         }
         let Some(track) = self.current_track.as_mut() else {
-            return;
+            return false;
         };
         let Some(streaming) = track.streaming.as_ref() else {
-            return;
+            return false;
         };
         if !streaming.all_eof_and_drained() {
-            return;
+            return false;
         }
         if track.is_playing {
             track.is_playing = false;
@@ -999,6 +1000,7 @@ impl PlaybackController {
         {
             track.original_audio.duration_ms = duration_ms;
         }
+        true
     }
 
     pub(crate) fn current_track_reached_eof(&self) -> bool {

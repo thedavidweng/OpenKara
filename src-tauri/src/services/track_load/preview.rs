@@ -16,7 +16,7 @@ use crate::{
         error::PlaybackError,
         playback::{PlaybackStateSnapshot, PLAYBACK_ERROR_EVENT},
         remote_source::FetchEvent,
-        streaming::{self, StreamMetadata, StreamingTrack},
+        streaming::{self, KeepParked, StreamMetadata, StreamingTrack},
     },
     catalog::{streaming_preview_queue_id, ImportRefusalReason, StreamingPreviewOutcome},
     commands::{
@@ -69,6 +69,14 @@ impl PreviewContext {
             let _work = &work;
             guard.is_current() && !cancellation.is_cancelled()
         })
+    }
+
+    /// Holds no `WorkLease`: a decoder parked at EOF must be able to exit and
+    /// release the lease the source it owns keeps alive.
+    fn keep_parked(&self) -> KeepParked {
+        let guard = self.request.guard();
+        let cancellation = self.cancellation.clone();
+        Arc::new(move || guard.is_current() && !cancellation.is_cancelled())
     }
 
     fn send(&self, command: PlaybackCommand) -> Result<(), PlaybackError> {
@@ -180,7 +188,8 @@ fn run(ctx: &PreviewContext) -> Result<(), PlaybackError> {
             let file_size = content_length(&media, &ctx.alive())?;
             let cache_dir = ctx.state.shell.app_data_dir.join(PREVIEW_CACHE_DIR);
             let cache = open_cache(&cache_dir, &ctx.song_id, ctx.request.id(), file_size)?;
-            let pipeline = open_pipeline(&cache, media, &extension, ctx.alive())?;
+            let pipeline =
+                open_pipeline(&cache, media, &extension, ctx.alive(), ctx.keep_parked())?;
             Ok::<_, PlaybackError>((cache, pipeline))
         })();
         match attempt {
@@ -362,6 +371,7 @@ fn open_pipeline(
     media: PreviewMedia,
     extension: &str,
     alive: Alive,
+    keep_parked: KeepParked,
 ) -> Result<Pipeline, PlaybackError> {
     let stopped = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stop = PipelineStop(Arc::clone(&stopped));
@@ -403,6 +413,7 @@ fn open_pipeline(
         Some(extension),
         &metadata,
         streaming::ProxyConfig::none(),
+        keep_parked,
     )
     .map_err(|error| PlaybackError::AudioDecodeFailed(error.to_string()))?;
     Ok(Pipeline {
@@ -492,7 +503,13 @@ fn swap_source(
     if !ctx.request.guard().is_current() {
         return Ok(None);
     }
-    let pipeline = open_pipeline(cache, media, &next_extension, ctx.alive())?;
+    let pipeline = open_pipeline(
+        cache,
+        media,
+        &next_extension,
+        ctx.alive(),
+        ctx.keep_parked(),
+    )?;
     ctx.send(PlaybackCommand::ReplaceStreamingSource {
         request_id: ctx.request.id(),
         song_id: ctx.song_id.clone(),
@@ -594,8 +611,14 @@ mod tests {
 
         let dir = tempfile::tempdir().expect("dir");
         let cache = open_cache(dir.path(), "stream:fixture:7", 1, size).expect("cache");
-        let pipeline = open_pipeline(&cache, PreviewMedia::Http(url), "wav", Arc::new(|| true))
-            .expect("pipeline");
+        let pipeline = open_pipeline(
+            &cache,
+            PreviewMedia::Http(url),
+            "wav",
+            Arc::new(|| true),
+            Arc::new(|| true),
+        )
+        .expect("pipeline");
         assert_eq!(pipeline.metadata.sample_rate_hz, 44_100);
         assert_eq!(pipeline.metadata.channels, 2);
         let deadline = std::time::Instant::now() + Duration::from_secs(3);

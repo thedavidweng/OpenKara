@@ -5,7 +5,10 @@ use serde::Serialize;
 use symphonia::core::io::MediaSource;
 
 use super::decode::DecodeError;
-use super::streaming::{spawn_decode_producer_probing_source, StreamMetadata, StreamingTrack};
+use super::streaming::{
+    spawn_decode_producer_probing_source, KeepParked, StreamMetadata, StreamingTrack,
+};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 
 pub const MAX_PREVIEW_STEMS: usize = 8;
@@ -55,9 +58,11 @@ pub struct DynamicStemsResult {
 
 /// Starts one decoder thread per source and blocks until every source has
 /// probed. All stems must share sample rate and channel count so the mix bus
-/// can pop one source-frame range for every stem.
+/// can pop one source-frame range for every stem. Decoders at EOF stay
+/// seekable until `keep_parked` turns false.
 pub fn spawn_dynamic_stem_decoders(
     sources: Vec<(PreviewStemChannel, Box<dyn MediaSource>)>,
+    keep_parked: KeepParked,
 ) -> Result<DynamicStemsResult, DecodeError> {
     if sources.is_empty() || sources.len() > MAX_PREVIEW_STEMS {
         return Err(DecodeError::ProbeFailed(format!(
@@ -70,8 +75,11 @@ pub fn spawn_dynamic_stem_decoders(
     let mut handles = Vec::with_capacity(sources.len());
     let mut first: Option<StreamMetadata> = None;
     for (channel, source) in sources {
-        let (consumer, metadata, handle) =
-            spawn_decode_producer_probing_source(source, format!("preview-stem {}", channel.id))?;
+        let (consumer, metadata, handle) = spawn_decode_producer_probing_source(
+            source,
+            format!("preview-stem {}", channel.id),
+            Arc::clone(&keep_parked),
+        )?;
         handles.push(handle);
         match &mut first {
             None => first = Some(metadata),
@@ -374,10 +382,10 @@ mod tests {
             for _ in 0..sample_count {
                 wav.extend(4096i16.to_le_bytes());
             }
-            let result = spawn_dynamic_stem_decoders(vec![(
-                channel(0),
-                Box::new(std::io::Cursor::new(wav)),
-            )])
+            let result = spawn_dynamic_stem_decoders(
+                vec![(channel(0), Box::new(std::io::Cursor::new(wav)))],
+                Arc::new(|| true),
+            )
             .unwrap();
             let mut controller = PlaybackController::default();
             controller.start_track_streaming(
@@ -419,6 +427,7 @@ mod tests {
                     )
                 })
                 .collect(),
+            Arc::new(|| true),
         )
         .unwrap();
         let mut controller = PlaybackController::default();
@@ -553,7 +562,7 @@ mod tests {
                 (channel(i), Box::new(file) as Box<dyn MediaSource>)
             })
             .collect();
-        let result = spawn_dynamic_stem_decoders(sources).expect("spawn");
+        let result = spawn_dynamic_stem_decoders(sources, Arc::new(|| true)).expect("spawn");
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
         while !result.track.consumers().iter().all(|c| c.is_eof()) {
             assert!(std::time::Instant::now() < deadline);
@@ -577,6 +586,74 @@ mod tests {
 
     #[test]
     fn rejects_empty_and_oversized_source_lists() {
-        assert!(spawn_dynamic_stem_decoders(Vec::new()).is_err());
+        assert!(spawn_dynamic_stem_decoders(Vec::new(), Arc::new(|| true)).is_err());
+    }
+
+    struct TokenSource {
+        inner: std::io::Cursor<Vec<u8>>,
+        _token: Arc<()>,
+    }
+
+    impl std::io::Read for TokenSource {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            self.inner.read(buf)
+        }
+    }
+
+    impl std::io::Seek for TokenSource {
+        fn seek(&mut self, position: std::io::SeekFrom) -> std::io::Result<u64> {
+            self.inner.seek(position)
+        }
+    }
+
+    impl MediaSource for TokenSource {
+        fn is_seekable(&self) -> bool {
+            true
+        }
+
+        fn byte_len(&self) -> Option<u64> {
+            Some(self.inner.get_ref().len() as u64)
+        }
+    }
+
+    #[test]
+    fn parked_stems_release_their_sources_when_keep_parked_ends_with_consumers_held() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let wav = std::fs::read(
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/audio/fixture.wav"),
+        )
+        .unwrap();
+        let token = Arc::new(());
+        let keep = Arc::new(AtomicBool::new(true));
+        let flag = Arc::clone(&keep);
+        let sources = (0..3)
+            .map(|i| {
+                let source = TokenSource {
+                    inner: std::io::Cursor::new(wav.clone()),
+                    _token: Arc::clone(&token),
+                };
+                (channel(i), Box::new(source) as Box<dyn MediaSource>)
+            })
+            .collect();
+        let result =
+            spawn_dynamic_stem_decoders(sources, Arc::new(move || flag.load(Ordering::Acquire)))
+                .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while !result.track.consumers().iter().all(|c| c.is_eof()) {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert!(result.decode_handles.iter().all(|h| !h.is_finished()));
+        assert_eq!(Arc::strong_count(&token), 4);
+
+        keep.store(false, Ordering::Release);
+        let stopped = std::time::Instant::now();
+        for handle in result.decode_handles {
+            handle.join().unwrap().unwrap();
+        }
+        assert!(stopped.elapsed() < std::time::Duration::from_millis(100));
+        assert_eq!(Arc::strong_count(&token), 1, "a stem kept its source");
+        drop(result.track);
     }
 }

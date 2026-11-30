@@ -122,7 +122,7 @@ fn install(ctx: &PreviewContext, resolved: ResolvedMultitrack) -> Result<(), Pla
             )
         })
         .collect();
-    let stems = dynamic_stems::spawn_dynamic_stem_decoders(channels)
+    let stems = dynamic_stems::spawn_dynamic_stem_decoders(channels, ctx.keep_parked())
         .map_err(|error| PlaybackError::AudioDecodeFailed(error.to_string()))?;
     if !ctx.is_active() {
         return Ok(());

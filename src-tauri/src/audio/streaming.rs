@@ -159,6 +159,13 @@ impl std::fmt::Debug for SeekTarget {
 
 const BUFFER_SECONDS: u32 = 2;
 
+/// Whether a decoder parked at EOF should keep waiting for seeks. It must not
+/// own the resources it observes, or an idle worker could never release them.
+pub type KeepParked = Arc<dyn Fn() -> bool + Send + Sync>;
+
+/// How often a parked decoder rechecks for a seek or for `KeepParked` turning false.
+const PARK_POLL: Duration = Duration::from_millis(5);
+
 pub fn ring_capacity(sample_rate: u32, channels: usize) -> usize {
     BUFFER_SECONDS as usize * sample_rate as usize * channels
 }
@@ -266,9 +273,15 @@ pub struct AudioProducer {
     seek_target: Arc<SeekTarget>,
     flush_epoch: Arc<AtomicU64>,
     flush_done: Arc<AtomicBool>,
+    keep_parked: KeepParked,
 }
 
 impl AudioProducer {
+    fn keep_parked_while(mut self, keep_parked: KeepParked) -> Self {
+        self.keep_parked = keep_parked;
+        self
+    }
+
     pub fn push_samples(&mut self, samples: &[f32]) -> usize {
         self.prod.push_slice(samples)
     }
@@ -513,6 +526,7 @@ pub fn create_stream_pair(sample_rate: u32, channels: usize) -> (AudioProducer, 
             seek_target: Arc::clone(&seek_target),
             flush_epoch: Arc::clone(&flush_epoch),
             flush_done: Arc::clone(&flush_done),
+            keep_parked: Arc::new(|| true),
         },
         AudioConsumer {
             cons,
@@ -674,6 +688,7 @@ pub fn spawn_decode_producer_from_source(
     extension: Option<&str>,
     metadata: &StreamMetadata,
     proxy: ProxyConfig,
+    keep_parked: KeepParked,
 ) -> Result<(AudioConsumer, JoinHandle<Result<(), DecodeError>>), DecodeError> {
     let (ring_rate, ring_channels) = if proxy.enabled {
         (proxy.target_sample_rate_hz, proxy.target_channels)
@@ -681,7 +696,8 @@ pub fn spawn_decode_producer_from_source(
         (metadata.sample_rate_hz, metadata.channels)
     };
 
-    let (mut prod, cons) = create_stream_pair(ring_rate, ring_channels);
+    let (prod, cons) = create_stream_pair(ring_rate, ring_channels);
+    let mut prod = prod.keep_parked_while(keep_parked);
 
     let mut hint = Hint::new();
     if let Some(ext) = extension {
@@ -704,6 +720,7 @@ pub fn spawn_decode_producer_from_source(
 pub fn spawn_decode_producer_probing_source(
     source: Box<dyn symphonia::core::io::MediaSource>,
     label: String,
+    keep_parked: KeepParked,
 ) -> Result<
     (
         AudioConsumer,
@@ -735,7 +752,8 @@ pub fn spawn_decode_producer_probing_source(
             channels,
             duration_ms: opened.duration_ms,
         };
-        let (mut prod, cons) = create_stream_pair(sample_rate_hz, channels);
+        let (prod, cons) = create_stream_pair(sample_rate_hz, channels);
+        let mut prod = prod.keep_parked_while(keep_parked);
         if ready_tx.send(Ok((cons, metadata))).is_err() {
             return Ok(());
         }
@@ -1034,7 +1052,10 @@ fn run_decode_loop(
             Ok(None) => {
                 prod.set_eof();
                 while !seek_target.seek_pending() && prod.prod.read_is_held() {
-                    std::thread::sleep(Duration::from_millis(10));
+                    if !(prod.keep_parked)() {
+                        return Ok(());
+                    }
+                    std::thread::sleep(PARK_POLL);
                 }
                 continue;
             }
@@ -1766,6 +1787,7 @@ mod tests {
             Some("wav"),
             &metadata,
             ProxyConfig::none(),
+            Arc::new(|| true),
         )
         .expect("spawn should succeed");
 
