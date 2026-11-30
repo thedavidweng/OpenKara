@@ -2,6 +2,31 @@ use super::*;
 use serde_json::{json, Value};
 
 #[test]
+fn metadata_namespace_character_references_match_literal_uri_only() {
+    let document = |uri| {
+        format!(
+            r#"<tt xmlns:m="{uri}"><head><metadata>
+        <m:agent xml:id="v1" type="person"><m:name>Alex</m:name></m:agent>
+        </metadata></head><body><div><p begin="1s" m:agent="v1">Hello</p></div></body></tt>"#
+        )
+    };
+    let literal = parse_ttml(&document("http://www.w3.org/ns/ttml#metadata")).unwrap();
+    for uri in [
+        "http://www.w3.org/ns/ttml&#x23;metadata",
+        "http://www.w3.org/ns/ttml&#35;metadata",
+    ] {
+        assert_eq!(parse_ttml(&document(uri)).unwrap(), literal);
+    }
+    for uri in [
+        "http://www.w3.org/ns/ttml&#35;other",
+        "urn:extension",
+        "http://www.w3.org/ns/ttml&amp;#35;metadata",
+    ] {
+        assert!(parse_ttml(&document(uri)).unwrap()[0].agent.is_none());
+    }
+}
+
+#[test]
 fn agent_namespaces_and_escaped_references_are_resolved() {
     let raw = r#"<tt xmlns:m="http://www.w3.org/ns/ttml#metadata" xmlns:ext="urn:extension">
     <head><metadata>

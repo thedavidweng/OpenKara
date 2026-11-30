@@ -277,3 +277,137 @@ fn unknown_duration_dynamic_stems_end_only_after_every_stem_and_dsp_drain() {
         assert_eq!(snapshot.duration_ms, Some(snapshot.position_ms));
     }
 }
+
+#[test]
+fn live_unity_reset_drains_nonrewindable_stems_without_skips_or_gaps() {
+    for (pitch, tempo) in [(0, 0.5), (6, 1.0), (-6, 1.5)] {
+        let total = RATE as usize;
+        let mut consumers = Vec::new();
+        let mut channels = Vec::new();
+        for i in 0..2 {
+            let (mut producer, consumer) = create_stream_pair(RATE, 2);
+            assert_eq!(producer.push_samples(&vec![0.125; total * 2]), total * 2);
+            producer.set_eof();
+            consumers.push(consumer);
+            channels.push(PreviewStemChannel::new(
+                format!("stem_{i}"),
+                PreviewStemRole::Accompaniment,
+                None,
+            ));
+        }
+        let mut playback = PlaybackController::default();
+        playback.start_track_streaming(
+            "unity-drain".into(),
+            RATE,
+            2,
+            1000,
+            StreamingTrack::DynamicStems {
+                channels,
+                consumers,
+            },
+            0,
+        );
+        playback.fade = FadeState::None;
+        playback.set_pitch_semitones(pitch);
+        playback.set_tempo_rate(tempo);
+        let mut output = Output::new();
+        assert_eq!(output.render(&mut playback), 512);
+        let before = playback.current_render_frame();
+        playback.set_pitch_semitones(0);
+        playback.set_tempo_rate(1.0);
+        let mut rendered = 512;
+        for callback in 0..100 {
+            let count = output.render(&mut playback);
+            rendered += count;
+            if playback.snapshot().is_playing {
+                assert_eq!(count, 512, "callback {callback} must not leave a drain gap");
+                assert!(output.samples.iter().all(|s| *s > 0.0));
+                if callback > 12 {
+                    assert!(
+                        output.samples.iter().all(|s| *s == 0.25),
+                        "bit-exact bypass"
+                    );
+                }
+            } else {
+                break;
+            }
+        }
+        assert!(!playback.snapshot().is_playing);
+        assert_eq!(playback.current_render_frame(), total as u64);
+        assert_eq!(rendered, 512 + total - before as usize, "{pitch}/{tempo}");
+        assert!(!playback.dsp_pending);
+    }
+}
+
+#[test]
+fn underestimated_streaming_duration_keeps_advancing_past_estimate() {
+    for tempo in [0.5, 1.0] {
+        let total = RATE as usize * 12;
+        let samples = vec![0.25; total * 2];
+        let (mut producer, consumer) = create_stream_pair(RATE, 2);
+        let mut pushed = producer.push_samples(&samples);
+        let mut playback = PlaybackController::default();
+        playback.start_track_streaming(
+            "underestimated".into(),
+            RATE,
+            2,
+            10_000,
+            StreamingTrack::Single { consumer },
+            0,
+        );
+        playback.fade = FadeState::None;
+        playback.set_tempo_rate(tempo);
+        let mut output = Output::new();
+        let mut previous = 0;
+        let mut passed_estimate = false;
+        for _ in 0..2200 {
+            output.render(&mut playback);
+            let snapshot = playback.snapshot();
+            let raw = playback.current_render_frame() * 1000 / u64::from(RATE);
+            assert_eq!(snapshot.position_ms, raw);
+            assert!(snapshot.position_ms >= previous);
+            previous = snapshot.position_ms;
+            if !snapshot.is_playing {
+                break;
+            }
+            assert!(snapshot.position_ms < snapshot.duration_ms.unwrap());
+            passed_estimate |= snapshot.position_ms > 10_000;
+            pushed += producer.push_samples(&samples[pushed..]);
+            if pushed == samples.len() {
+                producer.set_eof();
+            }
+        }
+        assert!(passed_estimate);
+        let snapshot = playback.snapshot();
+        assert!(!snapshot.is_playing);
+        assert_eq!(snapshot.position_ms, 12_000);
+        assert_eq!(snapshot.duration_ms, Some(12_000));
+    }
+}
+
+#[test]
+fn snapshot_reconciles_decoder_eof_after_last_callback() {
+    let (mut producer, consumer) = create_stream_pair(RATE, 2);
+    let frames = RATE as usize;
+    assert_eq!(producer.push_samples(&vec![0.25; frames * 2]), frames * 2);
+    let mut playback = PlaybackController::default();
+    playback.start_track_streaming(
+        "late-eof".into(),
+        RATE,
+        2,
+        10_000,
+        StreamingTrack::Single { consumer },
+        0,
+    );
+    let track = playback.current_track.as_mut().unwrap();
+    if let Some(StreamingTrack::Single { consumer }) = &mut track.streaming {
+        assert_eq!(consumer.pop_samples(&mut vec![0.0; frames * 2]), frames * 2);
+    }
+    track.render_frame = frames as u64;
+    assert!(playback.snapshot().is_playing);
+    producer.set_eof();
+    let snapshot = playback.snapshot();
+    assert!(!snapshot.is_playing);
+    assert_eq!(snapshot.position_ms, 1000);
+    assert_eq!(snapshot.duration_ms, Some(1000));
+}

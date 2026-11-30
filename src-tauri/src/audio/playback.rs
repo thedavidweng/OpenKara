@@ -464,21 +464,11 @@ impl PlaybackController {
 
     pub fn set_pitch_semitones(&mut self, semitones: i8) -> PlaybackStateSnapshot {
         self.pitch_semitones = semitones.clamp(-6, 6);
-        self.return_to_bypass_at_unity();
         self.snapshot()
-    }
-
-    /// Unity settings drop processor history so audio returns to bit-exact
-    /// bypass. The read-ahead window (about 30 ms) is skipped once.
-    fn return_to_bypass_at_unity(&mut self) {
-        if self.pitch_semitones == 0 && self.tempo_rate == 1.0 {
-            self.invalidate_dsp();
-        }
     }
 
     pub fn set_tempo_rate(&mut self, rate: f32) -> PlaybackStateSnapshot {
         self.tempo_rate = super::output::pitch_tempo::clamp_tempo(rate);
-        self.return_to_bypass_at_unity();
         self.snapshot()
     }
 
@@ -699,9 +689,16 @@ impl PlaybackController {
     }
 
     pub fn snapshot(&mut self) -> PlaybackStateSnapshot {
+        self.finalize_streaming_natural_end();
         if let Some(track) = self.current_track.as_mut() {
-            let duration_ms = track.duration_ms();
             let raw_position = track.position_ms();
+            let duration_ms = if track.streaming.is_some()
+                && (self.dsp_pending || !track.streaming.as_ref().unwrap().all_eof_and_drained())
+            {
+                track.duration_ms().max(raw_position.saturating_add(1))
+            } else {
+                track.duration_ms()
+            };
 
             let position_ms = if duration_ms > 0 && raw_position >= duration_ms {
                 if !self.dsp_pending
@@ -1199,7 +1196,7 @@ impl LoadedTrack {
             return 0;
         }
         let pos = (self.render_frame * 1000) / sample_rate;
-        if self.duration_ms() > 0 {
+        if self.streaming.is_none() && self.duration_ms() > 0 {
             pos.min(self.duration_ms())
         } else {
             pos

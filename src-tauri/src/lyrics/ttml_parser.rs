@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use anyhow::{bail, Result};
 use quick_xml::events::{BytesStart, Event};
-use quick_xml::name::{Namespace, ResolveResult};
+use quick_xml::name::ResolveResult;
 use quick_xml::reader::NsReader;
 use quick_xml::Reader;
 
@@ -15,7 +15,10 @@ mod agent_tests;
 const METADATA_NS: &str = "http://www.w3.org/ns/ttml#metadata";
 
 fn is_metadata(namespace: ResolveResult<'_>) -> bool {
-    namespace == ResolveResult::Bound(Namespace(METADATA_NS))
+    let ResolveResult::Bound(namespace) = namespace else {
+        return false;
+    };
+    quick_xml::escape::unescape(namespace.into_inner()).is_ok_and(|uri| uri == METADATA_NS)
 }
 
 fn local_tag_name(tag: &str) -> &str {

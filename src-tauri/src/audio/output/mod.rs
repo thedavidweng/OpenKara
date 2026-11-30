@@ -142,11 +142,17 @@ pub fn render_output_buffer(
         resampler_cache.reset_dsp_state();
         resampler_cache.dsp_revision = playback.dsp_revision;
     }
+    if playback.pitch_semitones == 0
+        && playback.tempo_rate == 1.0
+        && resampler_cache.pitch_tempo.active()
+    {
+        resampler_cache.pitch_tempo.release();
+    }
     if playback.pitch_semitones != 0
         || playback.tempo_rate != 1.0
         || resampler_cache.pitch_tempo.active()
     {
-        if playback.is_buffering
+        if (playback.is_buffering && !resampler_cache.pitch_tempo.released())
             || (!playback.current_track_is_playing()
                 && !matches!(
                     playback.fade,
@@ -173,8 +179,31 @@ pub fn render_output_buffer(
             *sample *= fade;
         }
         peak_accumulator.process(output, rendered, device_channels, peak_ring);
-        if resampler_cache.pitch_tempo.finished() && playback.current_track_is_playing() {
+        if resampler_cache.pitch_tempo.finished()
+            && !resampler_cache.pitch_tempo.released()
+            && playback.current_track_is_playing()
+        {
             playback.perform_gapless_swap();
+        }
+        if resampler_cache.pitch_tempo.finished() && resampler_cache.pitch_tempo.released() {
+            resampler_cache.reset_dsp_state();
+            if rendered < output.len() {
+                return rendered
+                    + render_output_buffer(
+                        playback,
+                        &mut output[rendered..],
+                        stem_scratch,
+                        mix_scratch,
+                        crossfade_scratch,
+                        device_sample_rate,
+                        device_channels,
+                        resampler_cache,
+                        crossfade_incoming_resampler_cache,
+                        eq_processor,
+                        peak_accumulator,
+                        peak_ring,
+                    );
+            }
         }
         return rendered;
     }

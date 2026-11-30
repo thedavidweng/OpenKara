@@ -33,6 +33,7 @@ pub(crate) struct PitchTempo {
     presented: f64,
     started: bool,
     ended: bool,
+    released: bool,
 }
 
 impl std::fmt::Debug for PitchTempo {
@@ -66,6 +67,7 @@ impl PitchTempo {
             presented: 0.0,
             started: false,
             ended: false,
+            released: false,
         }
     }
 
@@ -78,6 +80,7 @@ impl PitchTempo {
         self.presented = 0.0;
         self.started = false;
         self.ended = false;
+        self.released = false;
         self.tail.fill([0.0; 2]);
     }
 
@@ -92,6 +95,15 @@ impl PitchTempo {
     }
     pub(crate) fn active(&self) -> bool {
         self.started
+    }
+
+    pub(crate) fn release(&mut self) {
+        self.released = true;
+        self.ended = true;
+    }
+
+    pub(crate) fn released(&self) -> bool {
+        self.released
     }
 
     pub(crate) fn next(

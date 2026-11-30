@@ -98,8 +98,10 @@ window and its search range. Read-ahead frames do not advance `position_ms`.
 Only presented frames advance it. Thus a change from bypass to `0.50x`
 advances the clock by half of each callback. The frontend uses `tempo_rate` between position events.
 Pause keeps the processor state. A live pitch or tempo change keeps queued audio
-and the source position. A return to `0 st` and `1.00x` clears processor history.
-Audio then uses the bit-exact bypass again and skips the read-ahead window once. Seek uses song milliseconds and clears processor history.
+and the source position. A return to `0 st` and `1.00x` drains the read-ahead
+window without reading more source frames. Audio then uses the bit-exact bypass
+again. The same callback fills any remaining output frames through the bypass.
+Seek uses song milliseconds and clears processor history.
 Stop, source replacement, and stem replacement also clear processor history.
 
 Each new local or preview load resets pitch to `0` and tempo to `1.0`.
@@ -109,9 +111,12 @@ promotion. It does not use a crossfade overlap.
 
 Natural preview completion requires EOF and drained buffers on every stem,
 including the processor tail. It does not depend on duration metadata.
-Before the processor tail drains, `position_ms` stays below `duration_ms`.
+Before completion, `position_ms` follows presented frames without a metadata cap.
+The snapshot reports the larger of the duration estimate and `position_ms + 1`,
+so `position_ms` stays below `duration_ms` while audio remains.
 Completion sets `duration_ms` and `position_ms` from presented source frames.
-This replaces any supplied container duration.
+This replaces any supplied container duration. A snapshot also checks for EOF,
+including EOF that arrives after the final audio callback.
 
 `get_audio_peaks` 返回 `AudioPeakSnapshot { writeIndex: u64, peaks: [[f32; 2]; N] }`。
 

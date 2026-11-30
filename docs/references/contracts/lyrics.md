@@ -271,7 +271,9 @@ Probe-fresh upgrade is `NotApplicable`: persist unchanged, no publish. Command s
 The TTML parser reads `ttm:agent` declarations and `p` agent references.
 Metadata namespace prefixes can differ from `ttm`. The parser resolves each
 prefix. Only elements and attributes in `http://www.w3.org/ns/ttml#metadata`
-declare or reference agents. The parser unescapes XML references in agent
+declare or reference agents. Namespace URIs can use XML character references,
+such as `&#x23;` or `&#35;` for `#`.
+The parser unescapes XML references in agent
 attributes, so `v1&#x20;v2` refers to two agents.
 The first two `type="person"` declarations select `Singer1` and `Singer2`.
 Later persons select `Other`. Line order and timestamps do not change these slots.
