@@ -7,9 +7,9 @@
   },
   {
     "type": "file",
-    "url": "https://registry.npmjs.org/@axe-core/playwright/-/playwright-4.14.0.tgz",
-    "sha512": "4865211b93c81ddd9e31da60045d8fc902ce857faac834763d3e1c9a84b8424d9a93e8d7febad2becb7d9743c6bf95931e894aa5432f566a07a6be1c6607f545",
-    "dest-filename": "@axe-core__playwright-4.14.0.tgz",
+    "url": "https://registry.npmjs.org/@axe-core/playwright/-/playwright-4.14.1.tgz",
+    "sha512": "7123758a3ad62e794ea1fdb6b0f37846d5864a83e9b7b1b3395c8e2a89b28673eccb57cf36845d0622405338ae091b3c2a82b9d242ae7e231416dee2b40bb03a",
+    "dest-filename": "@axe-core__playwright-4.14.1.tgz",
     "dest": "flatpak-node/pnpm-tarballs"
   },
   {
@@ -987,16 +987,16 @@
   },
   {
     "type": "file",
-    "url": "https://registry.npmjs.org/@tanstack/react-virtual/-/react-virtual-3.14.26.tgz",
-    "sha512": "1d40e57ecad81fa928e711f9e8beb631c97fbb34fe00654d30716e0cda8324c75959cd4041ada879528d52f67f4560594384d8b7241eac5acdbcb9e9dfd87ae4",
-    "dest-filename": "@tanstack__react-virtual-3.14.26.tgz",
+    "url": "https://registry.npmjs.org/@tanstack/react-virtual/-/react-virtual-3.14.28.tgz",
+    "sha512": "ce833879d748554b0eb2e9ce7b6eaeafe87a60941bbddcd4d746b6b4acc8a2f4e1bb93f84af13243e711c7499b78a7e09d1d0ccfb291fcdc2b6771b3567505fe",
+    "dest-filename": "@tanstack__react-virtual-3.14.28.tgz",
     "dest": "flatpak-node/pnpm-tarballs"
   },
   {
     "type": "file",
-    "url": "https://registry.npmjs.org/@tanstack/virtual-core/-/virtual-core-3.19.11.tgz",
-    "sha512": "ff98876f444706f8fc0e2e7d143b38112366e398e5b37dda6408b8cdc7155d98dcffa66fc103fa9f3118793eb07978d37fd13afefae9d89858591c8ef993f5dc",
-    "dest-filename": "@tanstack__virtual-core-3.19.11.tgz",
+    "url": "https://registry.npmjs.org/@tanstack/virtual-core/-/virtual-core-3.19.13.tgz",
+    "sha512": "0b20af326ee6e49baf3d6e9e30f664641664e9d8b24ab95440d351a503e2127876bda932821c7cd87c37c16d931c552c97ac49eae33895251a880d93d28616f3",
+    "dest-filename": "@tanstack__virtual-core-3.19.13.tgz",
     "dest": "flatpak-node/pnpm-tarballs"
   },
   {
@@ -1176,9 +1176,9 @@
   },
   {
     "type": "file",
-    "url": "https://registry.npmjs.org/@types/node/-/node-26.6.6.tgz",
-    "sha512": "333423fbc2b1dd7238d0e994004e90a21e7c64c36cb4d34cc27da77dddea5ac7deee70cd4aa24dcdeb389e3873e801f0ad21ce7df48bc1753ac9be3be10e1aa2",
-    "dest-filename": "@types__node-26.6.6.tgz",
+    "url": "https://registry.npmjs.org/@types/node/-/node-26.6.11.tgz",
+    "sha512": "b94c90d972c4cfe117877e25992dc684aae4aa7ffc154eca522291a64df8ec0b766e69cc556b2ce39cb3f1be051bfb54b66575b55ffe4d59084c8b4f44ec9e79",
+    "dest-filename": "@types__node-26.6.11.tgz",
     "dest": "flatpak-node/pnpm-tarballs"
   },
   {
@@ -1190,9 +1190,9 @@
   },
   {
     "type": "file",
-    "url": "https://registry.npmjs.org/@types/react/-/react-19.3.0.tgz",
-    "sha512": "374ac50ae1fd628c46f7f9bad65f4c7e924a7e62ce554d1e9bb8a9233e9346049292f45e2c1f6f2fce4607ecabf01b3995eaa9be0f7a252c05e194b5b38be242",
-    "dest-filename": "@types__react-19.3.0.tgz",
+    "url": "https://registry.npmjs.org/@types/react/-/react-19.3.3.tgz",
+    "sha512": "2bcb96a49738b5e8ae38f7623f5ba68de03dac632054f897ba82fae9f712d50970053d5632a63c3ce466b9bf4569da2922cf91096eac89812cecba6afaf0e5a2",
+    "dest-filename": "@types__react-19.3.3.tgz",
     "dest": "flatpak-node/pnpm-tarballs"
   },
   {
@@ -1617,9 +1617,9 @@
   },
   {
     "type": "file",
-    "url": "https://registry.npmjs.org/axe-core/-/axe-core-4.14.0.tgz",
-    "sha512": "f564d9c448ec67b6f5dd31fc24f99b576cfc0876e5f34ff6866dd73c41b826035d40b2bcd480515e64b11df3003a44aa41e4714ffd1dc0d0f3d863a6df3ce971",
-    "dest-filename": "axe-core-4.14.0.tgz",
+    "url": "https://registry.npmjs.org/axe-core/-/axe-core-4.14.1.tgz",
+    "sha512": "1477dafa598d8d065f273d6af302aa203c02e83131707b7fa648cd41bd3d6b734f8c22a0dab86ee6a6f64b8afbe804b214d36db85a2826965edfb3a0b9d546b5",
+    "dest-filename": "axe-core-4.14.1.tgz",
     "dest": "flatpak-node/pnpm-tarballs"
   },
   {
@@ -1897,9 +1897,9 @@
   },
   {
     "type": "file",
-    "url": "https://registry.npmjs.org/knip/-/knip-6.45.1.tgz",
-    "sha512": "ce9df35cacb67195a222db5d9565397e2b0ac5541a2d253ae3bd5e8f4286cf519d1dd687c69cd300efcb23214d737814defd56ecb25aaaf62e9a83b797fbbee8",
-    "dest-filename": "knip-6.45.1.tgz",
+    "url": "https://registry.npmjs.org/knip/-/knip-6.48.0.tgz",
+    "sha512": "bfe19fa7aba239e5da6a3f8a864d99eff7d34d96162e70f0c596a9414cb2f16a1014b6178941d7a91745253c119eb28d03580f5d33e2e4d19328a2d7c88995ae",
+    "dest-filename": "knip-6.48.0.tgz",
     "dest": "flatpak-node/pnpm-tarballs"
   },
   {
