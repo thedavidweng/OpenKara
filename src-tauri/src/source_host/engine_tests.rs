@@ -37,7 +37,19 @@ async fn external_source_bundle_contract_runs_in_sandbox() {
         .await
         .unwrap();
     assert_eq!(description["contract_passed"], true);
-    if let Some(expected) = description.get("contract_expected_lyrics").cloned() {
+    for case in description
+        .get("contract_lyrics_cases")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let text = case["text"].as_str().unwrap();
+        let parsed = crate::lyrics::ttml_parser::parse_ttml(text).unwrap();
+        assert_eq!(serde_json::to_value(parsed).unwrap(), case["expected"]);
+    }
+    let contract_mux = description.get("contract_mux").cloned();
+    let expected_lyrics = description.get("contract_expected_lyrics").cloned();
+    if contract_mux.is_some() || expected_lyrics.is_some() {
         use crate::catalog::{PluginStreamingSource, StreamingPreviewOutcome, StreamingSource};
         let (host, source_id, data) = (
             host.clone(),
@@ -50,23 +62,44 @@ async fn external_source_bundle_contract_runs_in_sandbox() {
                 panic!("expected multitrack preview");
             };
             assert_eq!(resolved.container.format, "kit_mux_v1");
-            let stems: Vec<_> = resolved
-                .stems
-                .iter()
-                .map(|stem| (stem.id.as_str(), stem.entry_id, stem.label.as_deref()))
-                .collect();
-            assert_eq!(
-                stems,
-                [
-                    ("accompaniment", 2, None),
-                    ("backing_vocal", 3, None),
-                    ("lead_vocal_0", 4, Some("Alice & Co")),
-                    ("lead_vocal_1", 5, Some("Bob")),
-                ]
-            );
-            let ttml = source.lyrics("1").unwrap().unwrap();
-            let parsed = crate::lyrics::ttml_parser::parse_ttml(&ttml).unwrap();
-            assert_eq!(serde_json::to_value(parsed).unwrap(), expected);
+            if let Some(mux) = contract_mux {
+                let container = decode_hex(mux["bytes_hex"].as_str().unwrap());
+                let expected: Vec<(u8, Vec<u8>)> = mux["stems"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|stem| {
+                        (
+                            u8::try_from(stem["entry_id"].as_u64().unwrap()).unwrap(),
+                            decode_hex(stem["bytes_hex"].as_str().unwrap()),
+                        )
+                    })
+                    .collect();
+                crate::services::track_load::assert_mux_demuxes_exactly(
+                    &container,
+                    &resolved.stems,
+                    &expected,
+                );
+            }
+            if let Some(expected) = expected_lyrics {
+                let stems: Vec<_> = resolved
+                    .stems
+                    .iter()
+                    .map(|stem| (stem.id.as_str(), stem.entry_id, stem.label.as_deref()))
+                    .collect();
+                assert_eq!(
+                    stems,
+                    [
+                        ("accompaniment", 2, None),
+                        ("backing_vocal", 3, None),
+                        ("lead_vocal_0", 4, Some("Alice & Co")),
+                        ("lead_vocal_1", 5, Some("Bob")),
+                    ]
+                );
+                let ttml = source.lyrics("1").unwrap().unwrap();
+                let parsed = crate::lyrics::ttml_parser::parse_ttml(&ttml).unwrap();
+                assert_eq!(serde_json::to_value(parsed).unwrap(), expected);
+            }
         })
         .await
         .unwrap();
@@ -74,6 +107,14 @@ async fn external_source_bundle_contract_runs_in_sandbox() {
     host.set_enabled(&manifest.source_id, false, false)
         .await
         .unwrap();
+}
+
+fn decode_hex(hex: &str) -> Vec<u8> {
+    assert_eq!(hex.len() % 2, 0, "odd-length hex");
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+        .collect()
 }
 
 const SOURCE: &str = r#"

@@ -120,6 +120,18 @@ fn demuxes_at_every_split_size_and_discards_non_stems() {
 }
 
 #[test]
+fn contract_helper_checks_exact_stem_payloads() {
+    let expected = [(2, OGG.to_vec()), (3, OGG.to_vec())];
+    super::assert_mux_demuxes_exactly(&container(), &two_specs(), &expected);
+    let mut wrong = expected.clone();
+    wrong[1].1[0] ^= 1;
+    let mismatch = std::panic::catch_unwind(|| {
+        super::assert_mux_demuxes_exactly(&container(), &two_specs(), &wrong)
+    });
+    assert!(mismatch.is_err());
+}
+
+#[test]
 fn directory_ends_before_first_repeated_id() {
     let mut bytes = directory(&[(2, 3)]);
     bytes.extend(chunk(2, 0, b"abc"));
