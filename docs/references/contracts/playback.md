@@ -15,6 +15,8 @@
 5. `set_volume(level: f32) -> PlaybackStateSnapshot`
 6. `set_stem_volume(stem: StemName, level: f32) -> PlaybackStateSnapshot`
    6a. `set_preview_stem_state(stem_id: String, volume: Option<f32>, muted: Option<bool>) -> PlaybackStateSnapshot` — see below.
+   6b. `set_pitch_semitones(semitones: i8) -> PlaybackStateSnapshot` — clamps to `-6..=6`. The default is `0`.
+   6c. `set_tempo_rate(rate: f32) -> PlaybackStateSnapshot` — clamps to `0.50..=1.50`. The default is `1.0`. A NaN value selects `1.0`.
 7. `load_stems() -> PlaybackStateSnapshot`
 8. `get_playback_state() -> PlaybackStateSnapshot`
 9. `get_audio_peaks() -> AudioPeakSnapshot` — 只读命令，拷贝 lock-free peak ring 快照（不持 playback mutex）
@@ -71,6 +73,32 @@ is replaced, ends, or fails. A multitrack preview writes no library song,
 stem, or playlist row. It starts no separation job.
 
 ### Peak envelope 可视化（#87）
+
+### Pitch, tempo, and the song clock
+
+Pitch and tempo apply to the mixed stereo bus for local songs and Online Preview.
+All stems keep one source clock. WSOLA changes duration without a pitch change.
+A cubic fractional-delay resampler then applies the pitch ratio. The processor
+allocates its buffers before the output callback. It uses no locks or unsafe code.
+At `0 st` and `1.00x`, the processor bypasses all buffers with no added latency.
+
+`position_ms` counts consumed source frames, not device frames or wall time.
+At `0.50x`, one second of output advances about 500 ms in the song.
+Pitch alone does not change this rate. The processor can read ahead by one
+window and its search range. The frontend uses `tempo_rate` between position events.
+Pause keeps the processor state. A live pitch or tempo change keeps queued audio
+and the source position. A return to `0 st` and `1.00x` clears processor history.
+Audio then uses the bit-exact bypass again and skips the read-ahead window once. Seek uses song milliseconds and clears processor history.
+Stop, source replacement, and stem replacement also clear processor history.
+
+Each new local or preview load resets pitch to `0` and tempo to `1.0`.
+Gapless and crossfade track promotion also reset both values. When pitch or
+tempo is active, the current song drains through the processor before gapless
+promotion. It does not use a crossfade overlap.
+
+Natural preview completion requires EOF and drained buffers on every stem,
+including the processor tail. It does not depend on duration metadata.
+If no duration was supplied, completion sets it from consumed source frames.
 
 `get_audio_peaks` 返回 `AudioPeakSnapshot { writeIndex: u64, peaks: [[f32; 2]; N] }`。
 
@@ -298,6 +326,8 @@ source-domain mix bus (all stems popped over the same [frame, frame+budget) rang
 | `has_stems`            | `bool`                                            | 当前是否已挂载 stems                                                                           |
 | `stem_mode`            | `"two_stem" \| "four_stem" \| null`               | 当前 stem 模式                                                                                 |
 | `preview_stems`        | `PreviewStemChannel[]`                            | Dynamic stems of the current Online Preview. Empty for local songs and single-stream previews. |
+| `pitch_semitones`      | `i8`                                              | Pitch transpose, `-6..=6`. Default `0`.                                                        |
+| `tempo_rate`           | `f32`                                             | Song-time rate, `0.50..=1.50`. Default `1.0`.                                                  |
 
 `PreviewStemChannel` is `{ id: String, role: "accompaniment" | "lead_vocal" | "backing_vocal", label: Option<String>, volume: f32, muted: bool }`. The default is `volume = 1.0` and `muted = false`. A preview has 1 to 8 stems.
 

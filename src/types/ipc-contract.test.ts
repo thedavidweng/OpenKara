@@ -586,6 +586,8 @@ describe("PlaybackStateSnapshot shape matches Rust PlaybackStateSnapshot", () =>
       has_stems: false,
       stem_mode: null,
       preview_stems: [],
+      pitch_semitones: 0,
+      tempo_rate: 1,
     };
     assertSnapshotShape(idle);
   });
@@ -604,6 +606,8 @@ describe("PlaybackStateSnapshot shape matches Rust PlaybackStateSnapshot", () =>
       has_stems: true,
       stem_mode: "two_stem",
       preview_stems: [],
+      pitch_semitones: 0,
+      tempo_rate: 1,
     };
     assertSnapshotShape(playing);
   });
@@ -622,6 +626,8 @@ describe("PlaybackStateSnapshot shape matches Rust PlaybackStateSnapshot", () =>
       has_stems: false,
       stem_mode: null,
       preview_stems: [],
+      pitch_semitones: 0,
+      tempo_rate: 1,
     };
     assertSnapshotShape(loading);
   });
@@ -642,6 +648,8 @@ describe("PlaybackStateSnapshot shape matches Rust PlaybackStateSnapshot", () =>
         has_stems: false,
         stem_mode: null,
         preview_stems: [],
+        pitch_semitones: 0,
+        tempo_rate: 1,
       };
       expect(snapshot.state).toBe(state);
     }
@@ -1235,6 +1243,8 @@ describe("Event payload shapes", () => {
         has_stems: false,
         stem_mode: null,
         preview_stems: [],
+        pitch_semitones: 0,
+        tempo_rate: 1,
       },
     };
     expect(event).toHaveProperty("ms");
@@ -1322,6 +1332,8 @@ describe("Serialization compatibility", () => {
       has_stems: false, // not hasStems
       stem_mode: null, // not stemMode
       preview_stems: [], // not previewStems
+      pitch_semitones: 0, // not pitchSemitones
+      tempo_rate: 1, // not tempoRate
     };
     expect(snapshot.song_id).toBeDefined();
     expect(snapshot.transport_generation).toBeDefined();

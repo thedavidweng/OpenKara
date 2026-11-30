@@ -1,6 +1,10 @@
 mod cpal_stream;
 mod crossfade_render;
 mod mix_bus;
+pub(crate) mod pitch_tempo;
+mod pitch_tempo_render;
+#[cfg(test)]
+mod pitch_tempo_tests;
 mod resampler_cache;
 
 pub use resampler_cache::ResamplerCache;
@@ -132,15 +136,54 @@ pub fn render_output_buffer(
 
     playback.finalize_fade_if_complete();
 
-    // Snapshot after buffer-level update so is_buffering is current.
-    let snapshot = playback.snapshot();
+    if resampler_cache.dsp_revision != playback.dsp_revision {
+        resampler_cache.pitch_tempo.reset();
+        resampler_cache.dsp_revision = playback.dsp_revision;
+    }
+    if playback.pitch_semitones != 0
+        || playback.tempo_rate != 1.0
+        || resampler_cache.pitch_tempo.active()
+    {
+        if playback.is_buffering
+            || (!playback.current_track_is_playing()
+                && !matches!(
+                    playback.fade,
+                    crate::audio::playback::FadeState::FadingOut { .. }
+                ))
+        {
+            return 0;
+        }
+        let rendered = pitch_tempo_render::render(
+            playback,
+            &mut resampler_cache.pitch_tempo,
+            output,
+            device_sample_rate,
+            device_channels,
+        );
+        eq_processor.process(output, rendered);
+        let fade = playback.take_fade_gain().unwrap_or(1.0);
+        for sample in &mut output[..rendered] {
+            *sample = if eq_processor.is_fully_bypassed() {
+                sample.clamp(-1.0, 1.0)
+            } else {
+                soft_limit(*sample)
+            };
+            *sample *= fade;
+        }
+        peak_accumulator.process(output, rendered, device_channels, peak_ring);
+        if resampler_cache.pitch_tempo.finished() && playback.current_track_is_playing() {
+            playback.perform_gapless_swap();
+        }
+        return rendered;
+    }
+
     // Underrun: silence until rings recover (snapshot may still say playing).
     if playback.is_buffering {
         return 0;
     }
     // Still render during FadingOut (envelope) and FadingIn (EOF resume must
     // reach the gapless swap; snapshot may report is_playing=false at EOF).
-    if !snapshot.is_playing
+    if !playback.current_track_is_playing()
         && !matches!(
             playback.fade,
             crate::audio::playback::FadeState::FadingOut { .. }
@@ -157,8 +200,7 @@ pub fn render_output_buffer(
         return 0;
     };
 
-    let master = snapshot.volume;
-    let sv = snapshot.stem_volumes;
+    let (master, sv) = playback.mix_levels();
     let render_frame = track.render_frame;
     let has_stems = track.stems.is_some();
     let has_streaming = track.streaming.is_some();

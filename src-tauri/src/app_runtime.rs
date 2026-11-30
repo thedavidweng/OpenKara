@@ -794,6 +794,8 @@ mod playback_position_emitter_tests {
 
     fn snapshot(state: &str, is_playing: bool, position_ms: u64) -> PlaybackStateSnapshot {
         PlaybackStateSnapshot {
+            pitch_semitones: 0,
+            tempo_rate: 1.0,
             song_id: Some("song-1".to_owned()),
             transport_generation: 2,
             state: state.to_owned(),

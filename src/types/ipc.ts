@@ -729,6 +729,8 @@ export interface PlaybackStateSnapshot {
   has_stems: boolean;
   stem_mode: StemMode | null;
   preview_stems: PreviewStemChannel[];
+  pitch_semitones: number;
+  tempo_rate: number;
 }
 
 export interface PlaybackPositionEvent {

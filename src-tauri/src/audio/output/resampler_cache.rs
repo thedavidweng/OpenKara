@@ -4,6 +4,8 @@ use std::collections::HashMap;
 #[derive(Default)]
 pub struct ResamplerCache {
     pub(super) cache: HashMap<(u32, u32, usize, usize), ResamplerEntry>,
+    pub(super) pitch_tempo: super::pitch_tempo::PitchTempo,
+    pub(super) dsp_revision: u64,
 }
 
 fn resample_ratio(src_rate: u32, dst_rate: u32) -> f64 {

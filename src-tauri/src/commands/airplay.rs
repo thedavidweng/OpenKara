@@ -919,6 +919,8 @@ mod tests {
             has_stems: false,
             stem_mode: None,
             preview_stems: Vec::new(),
+            pitch_semitones: 0,
+            tempo_rate: 1.0,
         }
     }
 

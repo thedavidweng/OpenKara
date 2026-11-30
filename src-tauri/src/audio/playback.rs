@@ -7,6 +7,10 @@ use std::time::{Duration, Instant};
 
 const FADE_DURATION: Duration = Duration::from_millis(50);
 
+#[cfg(test)]
+#[path = "playback_pitch_tempo_tests.rs"]
+mod pitch_tempo_tests;
+
 /// 8ms is short enough to be perceptually transparent while masking any
 /// amplitude discontinuity at the new playback position.
 const SEEK_FADE_DURATION: Duration = Duration::from_millis(8);
@@ -146,6 +150,8 @@ pub struct PlaybackStateSnapshot {
     pub has_stems: bool,
     pub stem_mode: Option<String>,
     pub preview_stems: Vec<super::dynamic_stems::PreviewStemChannel>,
+    pub pitch_semitones: i8,
+    pub tempo_rate: f32,
 }
 
 impl PlaybackStateSnapshot {
@@ -163,6 +169,8 @@ impl PlaybackStateSnapshot {
             has_stems: false,
             stem_mode: None,
             preview_stems: Vec::new(),
+            pitch_semitones: 0,
+            tempo_rate: 1.0,
         }
     }
 }
@@ -233,6 +241,10 @@ pub(crate) enum FadeState {
 
 #[derive(Debug)]
 pub struct PlaybackController {
+    pub(crate) pitch_semitones: i8,
+    pub(crate) tempo_rate: f32,
+    pub(crate) dsp_revision: u64,
+    pub(crate) dsp_pending: bool,
     pub(crate) current_track: Option<LoadedTrack>,
     loading_song_id: Option<String>,
     /// The user paused while a track was still loading; the track installs
@@ -256,6 +268,10 @@ pub struct PlaybackController {
 impl Default for PlaybackController {
     fn default() -> Self {
         Self {
+            pitch_semitones: 0,
+            tempo_rate: 1.0,
+            dsp_revision: 0,
+            dsp_pending: false,
             current_track: None,
             loading_song_id: None,
             pause_when_loaded: false,
@@ -291,6 +307,7 @@ impl PlaybackController {
         decoded_audio: DecodedAudio,
         _now_ms: u64,
     ) -> PlaybackStateSnapshot {
+        self.reset_pitch_tempo();
         self.loading_song_id = None;
         let is_playing = !std::mem::take(&mut self.pause_when_loaded);
         self.cancel_crossfade_and_prepared();
@@ -314,6 +331,7 @@ impl PlaybackController {
         streaming: super::streaming::StreamingTrack,
         _now_ms: u64,
     ) -> PlaybackStateSnapshot {
+        self.reset_pitch_tempo();
         self.loading_song_id = None;
         let is_playing = !std::mem::take(&mut self.pause_when_loaded);
         self.cancel_crossfade_and_prepared();
@@ -334,6 +352,7 @@ impl PlaybackController {
     }
 
     pub fn start_track_loading(&mut self, song_id: &str) -> PlaybackStateSnapshot {
+        self.reset_pitch_tempo();
         self.bump_transport_generation();
         self.current_track = None;
         self.loading_song_id = Some(song_id.to_owned());
@@ -397,6 +416,7 @@ impl PlaybackController {
             ));
         }
         self.bump_transport_generation();
+        self.invalidate_dsp();
         self.abort_active_crossfade();
         self.fade = FadeState::FadingAfterSeek {
             start: Instant::now(),
@@ -429,6 +449,41 @@ impl PlaybackController {
     pub fn set_volume(&mut self, level: f32) -> Result<PlaybackStateSnapshot, PlaybackError> {
         self.volume = level.clamp(0.0, 1.0);
         Ok(self.snapshot())
+    }
+
+    pub(crate) fn invalidate_dsp(&mut self) {
+        self.dsp_revision = self.dsp_revision.wrapping_add(1);
+        self.dsp_pending = false;
+    }
+
+    fn reset_pitch_tempo(&mut self) {
+        self.pitch_semitones = 0;
+        self.tempo_rate = 1.0;
+        self.invalidate_dsp();
+    }
+
+    pub fn set_pitch_semitones(&mut self, semitones: i8) -> PlaybackStateSnapshot {
+        self.pitch_semitones = semitones.clamp(-6, 6);
+        self.return_to_bypass_at_unity();
+        self.snapshot()
+    }
+
+    /// Unity settings drop processor history so audio returns to bit-exact
+    /// bypass. The read-ahead window (about 30 ms) is skipped once.
+    fn return_to_bypass_at_unity(&mut self) {
+        if self.pitch_semitones == 0 && self.tempo_rate == 1.0 {
+            self.invalidate_dsp();
+        }
+    }
+
+    pub fn set_tempo_rate(&mut self, rate: f32) -> PlaybackStateSnapshot {
+        self.tempo_rate = super::output::pitch_tempo::clamp_tempo(rate);
+        self.return_to_bypass_at_unity();
+        self.snapshot()
+    }
+
+    pub(crate) fn mix_levels(&self) -> (f32, StemVolumes) {
+        (self.volume, self.stem_volumes)
     }
 
     pub fn set_preview_stem_state(
@@ -545,6 +600,7 @@ impl PlaybackController {
         }
         validate_loaded_stems(&stems)?;
 
+        self.invalidate_dsp();
         self.cancel_crossfade_and_prepared();
         let track = self
             .current_track
@@ -590,6 +646,7 @@ impl PlaybackController {
             }
         }
         track.streaming = Some(stem_track);
+        self.invalidate_dsp();
         Ok(())
     }
 
@@ -619,6 +676,7 @@ impl PlaybackController {
                 .store(target_frame as i64, std::sync::atomic::Ordering::Relaxed);
         }
         track.streaming = Some(new_streaming);
+        self.invalidate_dsp();
         self.is_buffering = true;
         Some(self.snapshot())
     }
@@ -646,7 +704,14 @@ impl PlaybackController {
             let raw_position = track.position_ms();
 
             let position_ms = if duration_ms > 0 && raw_position >= duration_ms {
-                track.is_playing = false;
+                if !self.dsp_pending
+                    && track
+                        .streaming
+                        .as_ref()
+                        .is_none_or(|s| s.all_eof_and_drained())
+                {
+                    track.is_playing = false;
+                }
                 duration_ms
             } else {
                 raw_position
@@ -738,6 +803,8 @@ impl PlaybackController {
                     .as_ref()
                     .map(|s| s.preview_stems().to_vec())
                     .unwrap_or_default(),
+                pitch_semitones: self.pitch_semitones,
+                tempo_rate: self.tempo_rate,
             };
         }
 
@@ -755,6 +822,8 @@ impl PlaybackController {
                 has_stems: false,
                 stem_mode: None,
                 preview_stems: Vec::new(),
+                pitch_semitones: self.pitch_semitones,
+                tempo_rate: self.tempo_rate,
             };
         }
 
@@ -776,6 +845,7 @@ impl PlaybackController {
     }
 
     pub fn clear_track(&mut self) {
+        self.invalidate_dsp();
         self.current_track = None;
         self.loading_song_id = None;
         self.pause_when_loaded = false;
@@ -884,6 +954,8 @@ impl PlaybackController {
 
     fn idle_snapshot(&self) -> PlaybackStateSnapshot {
         PlaybackStateSnapshot {
+            pitch_semitones: self.pitch_semitones,
+            tempo_rate: self.tempo_rate,
             volume: self.volume,
             stem_volumes: self.stem_volumes,
             ..PlaybackStateSnapshot::idle()
@@ -901,6 +973,9 @@ impl PlaybackController {
     }
 
     pub(crate) fn finalize_streaming_natural_end(&mut self) {
+        if self.dsp_pending {
+            return;
+        }
         let Some(track) = self.current_track.as_mut() else {
             return;
         };
@@ -919,6 +994,9 @@ impl PlaybackController {
     }
 
     pub(crate) fn current_track_reached_eof(&self) -> bool {
+        if self.dsp_pending {
+            return false;
+        }
         let Some(track) = self.current_track.as_ref() else {
             return false;
         };
@@ -966,6 +1044,7 @@ impl PlaybackController {
         };
 
         let from_song_id = current.song_id.clone();
+        self.reset_pitch_tempo();
         let to_song_id = prepared.song_id.clone();
         let preload_generation = prepared.preload_generation;
         // A normal transition must discard inherited transport state, but a
@@ -1002,6 +1081,7 @@ impl PlaybackController {
         prepared: PreparedTrack,
         incoming_frame_offset: u64,
     ) {
+        self.reset_pitch_tempo();
         let from_song_id = self
             .current_track
             .as_ref()
@@ -1083,7 +1163,7 @@ impl LoadedTrack {
     /// stems, matching the mix bus. Demucs stems are 44.1 kHz even when the
     /// source file is 48 kHz; using the source rate makes this clock run slow
     /// and the lyric highlight falls further behind the singing.
-    fn transport_sample_rate_hz(&self) -> u32 {
+    pub(crate) fn transport_sample_rate_hz(&self) -> u32 {
         if let Some(streaming) = &self.streaming {
             let rate = streaming.sample_rate_hz();
             if rate > 0 {
@@ -1196,6 +1276,8 @@ mod tests {
     #[test]
     fn playback_position_event_carries_the_authoritative_snapshot() {
         let snapshot = PlaybackStateSnapshot {
+            pitch_semitones: 0,
+            tempo_rate: 1.0,
             song_id: Some("song-a".to_owned()),
             transport_generation: 7,
             state: "playing".to_owned(),

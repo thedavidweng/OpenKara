@@ -148,6 +148,30 @@ pub async fn load_stems(state: State<'_, AppState>) -> CommandResult<PlaybackSta
 }
 
 #[tauri::command]
+pub async fn set_pitch_semitones(
+    state: State<'_, AppState>,
+    semitones: i8,
+) -> CommandResult<PlaybackStateSnapshot> {
+    send_and_await(state.inner(), |reply| PlaybackCommand::SetPitchSemitones {
+        semitones,
+        reply,
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn set_tempo_rate(
+    state: State<'_, AppState>,
+    rate: f32,
+) -> CommandResult<PlaybackStateSnapshot> {
+    send_and_await(state.inner(), |reply| PlaybackCommand::SetTempoRate {
+        rate,
+        reply,
+    })
+    .await
+}
+
+#[tauri::command]
 pub fn get_playback_state(state: State<'_, AppState>) -> CommandResult<PlaybackStateSnapshot> {
     Ok(services::playback::get_state(&state)?)
 }

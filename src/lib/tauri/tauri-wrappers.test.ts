@@ -253,6 +253,8 @@ describe("playback", () => {
     has_stems: false,
     stem_mode: null,
     preview_stems: [],
+    pitch_semitones: 0,
+    tempo_rate: 1,
   };
 
   test("play invokes play with songId", async () => {
@@ -273,6 +275,22 @@ describe("playback", () => {
     mockInvoke.mockResolvedValueOnce(snapshot);
     const returned = await playback.pause();
     expect(mockInvoke).toHaveBeenCalledWith("pause");
+    expect(returned).toBe(snapshot);
+  });
+
+  test("setPitchSemitones invokes set_pitch_semitones", async () => {
+    mockInvoke.mockResolvedValueOnce(snapshot);
+    const returned = await playback.setPitchSemitones(-3);
+    expect(mockInvoke).toHaveBeenCalledWith("set_pitch_semitones", {
+      semitones: -3,
+    });
+    expect(returned).toBe(snapshot);
+  });
+
+  test("setTempoRate invokes set_tempo_rate", async () => {
+    mockInvoke.mockResolvedValueOnce(snapshot);
+    const returned = await playback.setTempoRate(1.25);
+    expect(mockInvoke).toHaveBeenCalledWith("set_tempo_rate", { rate: 1.25 });
     expect(returned).toBe(snapshot);
   });
 

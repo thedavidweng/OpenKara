@@ -114,6 +114,8 @@ function playbackSnapshot(
     has_stems: false,
     stem_mode: null,
     preview_stems: [],
+    pitch_semitones: 0,
+    tempo_rate: 1,
     ...overrides,
   };
 }
@@ -1297,6 +1299,8 @@ describe("loadStems", () => {
         has_stems: true,
         stem_mode: "two_stem",
         preview_stems: [],
+        pitch_semitones: 0,
+        tempo_rate: 1,
       }),
     );
 

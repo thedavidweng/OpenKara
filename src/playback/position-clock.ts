@@ -43,6 +43,8 @@ export function shouldReplaceSnapshotFromPositionEvent(
     current.is_playing !== next.is_playing ||
     current.duration_ms !== next.duration_ms ||
     current.volume !== next.volume ||
+    current.pitch_semitones !== next.pitch_semitones ||
+    current.tempo_rate !== next.tempo_rate ||
     current.has_stems !== next.has_stems ||
     current.stem_mode !== next.stem_mode ||
     current.stem_volumes.vocals !== next.stem_volumes.vocals ||
@@ -62,7 +64,7 @@ export function selectCurrentPositionMs(
     snapshot.state !== "buffering" &&
     playingSinceMs !== null
   ) {
-    return positionMs + (nowMs() - playingSinceMs);
+    return positionMs + (nowMs() - playingSinceMs) * snapshot.tempo_rate;
   }
   return positionMs;
 }

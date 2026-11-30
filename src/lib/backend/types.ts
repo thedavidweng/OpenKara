@@ -130,6 +130,8 @@ export interface PlaybackBackend {
   pause(): Promise<PlaybackStateSnapshot>;
   seek(ms: number): Promise<PlaybackStateSnapshot>;
   setVolume(level: number): Promise<PlaybackStateSnapshot>;
+  setPitchSemitones(semitones: number): Promise<PlaybackStateSnapshot>;
+  setTempoRate(rate: number): Promise<PlaybackStateSnapshot>;
   setStemVolume(stem: StemName, level: number): Promise<PlaybackStateSnapshot>;
   setPreviewStemState(
     stemId: string,

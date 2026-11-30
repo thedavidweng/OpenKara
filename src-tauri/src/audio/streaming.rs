@@ -324,16 +324,32 @@ impl StreamingTrack {
     }
 
     pub fn sample_rate_hz(&self) -> u32 {
-        self.consumers()
-            .first()
-            .map(|consumer| consumer.sample_rate_hz)
-            .unwrap_or(0)
+        match self {
+            Self::Single { consumer } => consumer.sample_rate_hz,
+            Self::TwoStem { vocals, .. } => vocals.sample_rate_hz,
+            Self::FourStem { vocals, .. } => vocals.sample_rate_hz,
+            Self::DynamicStems { consumers, .. } => {
+                consumers.first().map_or(0, |c| c.sample_rate_hz)
+            }
+        }
     }
 
     pub fn all_eof_and_drained(&self) -> bool {
-        self.consumers()
-            .iter()
-            .all(|c| c.is_eof() && c.available_samples() == 0)
+        let drained = |c: &AudioConsumer| c.is_eof() && c.available_samples() == 0;
+        match self {
+            Self::Single { consumer } => drained(consumer),
+            Self::TwoStem {
+                vocals,
+                accompaniment,
+            } => drained(vocals) && drained(accompaniment),
+            Self::FourStem {
+                vocals,
+                drums,
+                bass,
+                other,
+            } => drained(vocals) && drained(drums) && drained(bass) && drained(other),
+            Self::DynamicStems { consumers, .. } => consumers.iter().all(drained),
+        }
     }
 
     pub fn acknowledge_flush_if_needed(&mut self) {

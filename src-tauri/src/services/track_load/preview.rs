@@ -216,16 +216,12 @@ fn run(ctx: &PreviewContext) -> Result<(), PlaybackError> {
 
 fn supervise_preview(ctx: PreviewContext) {
     std::thread::spawn(move || loop {
-        let snapshot = match ctx.state.playback.playback.lock() {
-            Ok(mut playback) => playback.snapshot(),
+        let (snapshot, reached_eof) = match ctx.state.playback.playback.lock() {
+            Ok(mut playback) => (playback.snapshot(), playback.current_track_reached_eof()),
             Err(_) => return,
         };
         let active = snapshot.song_id.as_deref() == Some(ctx.song_id.as_str());
-        let finished = active
-            && !snapshot.is_playing
-            && snapshot
-                .duration_ms
-                .is_some_and(|duration| snapshot.position_ms >= duration);
+        let finished = active && !snapshot.is_playing && reached_eof;
         if finished {
             ctx.cancellation.cancel();
             return;

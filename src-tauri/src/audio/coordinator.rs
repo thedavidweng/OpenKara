@@ -95,6 +95,14 @@ pub enum PlaybackCommand {
         muted: Option<bool>,
         reply: SnapshotReply,
     },
+    SetPitchSemitones {
+        semitones: i8,
+        reply: SnapshotReply,
+    },
+    SetTempoRate {
+        rate: f32,
+        reply: SnapshotReply,
+    },
     AttachStems {
         request_id: u64,
         song_id: String,
@@ -198,6 +206,14 @@ fn handle_command<R: Runtime>(runtime: &CoordinatorRuntime<R>, command: Playback
         PlaybackCommand::Pause { reply } => handle_pause(runtime, reply),
         PlaybackCommand::Seek { target_ms, reply } => handle_seek(runtime, target_ms, reply),
         PlaybackCommand::SetVolume { level, reply } => handle_set_volume(runtime, level, reply),
+        PlaybackCommand::SetPitchSemitones { semitones, reply } => {
+            handle_pitch_tempo(runtime, reply, |playback| {
+                playback.set_pitch_semitones(semitones)
+            })
+        }
+        PlaybackCommand::SetTempoRate { rate, reply } => {
+            handle_pitch_tempo(runtime, reply, |playback| playback.set_tempo_rate(rate))
+        }
         PlaybackCommand::SetStemVolume { stem, level, reply } => {
             handle_set_stem_volume(runtime, stem, level, reply)
         }
@@ -792,6 +808,25 @@ fn handle_set_preview_stem_state<R: Runtime>(
         )),
     };
     if result.is_ok() {
+        increment_airplay_refresh_token_if_audience_active(&runtime.airplay);
+    }
+    let _ = reply.send(result);
+}
+
+fn handle_pitch_tempo<R: Runtime>(
+    runtime: &CoordinatorRuntime<R>,
+    reply: SnapshotReply,
+    update: impl FnOnce(&mut PlaybackController) -> PlaybackStateSnapshot,
+) {
+    let result = runtime
+        .playback
+        .lock()
+        .map(|mut playback| update(&mut playback))
+        .map_err(|_| PlaybackError::Internal("playback controller lock was poisoned".to_owned()));
+    if let Ok(snapshot) = &result {
+        let _ = runtime
+            .app_handle
+            .emit(PLAYBACK_POSITION_EVENT, playback_position_event(snapshot));
         increment_airplay_refresh_token_if_audience_active(&runtime.airplay);
     }
     let _ = reply.send(result);

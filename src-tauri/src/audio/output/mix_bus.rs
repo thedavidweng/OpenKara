@@ -366,9 +366,18 @@ pub(super) fn render_streaming_mix_bus<
         entry.resampler.input_frames_next()
     };
 
+    // A drained EOF stem plays silence; it must not hold back longer stems.
     let mut budget = input_needed;
-    for consumer in consumers.iter() {
-        budget = budget.min(consumer.borrow().available_src_frames());
+    let mut live = false;
+    for consumer in consumers.iter().map(|c| c.borrow()) {
+        if consumer.is_eof() && consumer.available_src_frames() == 0 {
+            continue;
+        }
+        live = true;
+        budget = budget.min(consumer.available_src_frames());
+    }
+    if !live {
+        budget = 0;
     }
 
     if budget == 0 {

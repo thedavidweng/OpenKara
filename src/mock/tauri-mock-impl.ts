@@ -643,7 +643,11 @@ export function createTauriMock(data: any): TauriMockResult {
       next_cursor: !cursor && values.length > 2 ? `${sourceId}:next` : null,
     };
   }
-  let currentPlaybackSnapshot = { ...data.playbackSnapshot };
+  let currentPlaybackSnapshot = {
+    pitch_semitones: 0,
+    tempo_rate: 1,
+    ...data.playbackSnapshot,
+  };
 
   let playbackEndTimer: ReturnType<typeof setTimeout> | null = null;
   let playheadAnchorMs: number | null = null;
@@ -672,7 +676,9 @@ export function createTauriMock(data: any): TauriMockResult {
     const snap = currentPlaybackSnapshot as { duration_ms?: number | null };
     const duration = snap.duration_ms ?? Number.POSITIVE_INFINITY;
     const position = isPlayheadRunning()
-      ? playheadPositionMs + (nowMs() - (playheadAnchorMs as number))
+      ? playheadPositionMs +
+        (nowMs() - (playheadAnchorMs as number)) *
+          currentPlaybackSnapshot.tempo_rate
       : playheadPositionMs;
     return Math.max(0, Math.min(position, duration));
   }
@@ -792,7 +798,7 @@ export function createTauriMock(data: any): TauriMockResult {
           snapshot: clone(currentPlaybackSnapshot),
         });
       }
-    }, remaining);
+    }, remaining / currentPlaybackSnapshot.tempo_rate);
   }
 
   function clearPlaybackEnd(): void {
@@ -1061,6 +1067,8 @@ export function createTauriMock(data: any): TauriMockResult {
       currentPlaybackSnapshot = {
         ...currentPlaybackSnapshot,
         song_id: songId,
+        pitch_semitones: 0,
+        tempo_rate: 1,
         state: "playing",
         is_playing: true,
         position_ms: positionMs,
@@ -1137,6 +1145,24 @@ export function createTauriMock(data: any): TauriMockResult {
     set_volume: (args: any) => {
       const level = args && args.level != null ? args.level : 0.8;
       currentPlaybackSnapshot = { ...currentPlaybackSnapshot, volume: level };
+      return clone(currentPlaybackSnapshot);
+    },
+    set_pitch_semitones: (args: { semitones: number }) => {
+      currentPlaybackSnapshot = {
+        ...currentPlaybackSnapshot,
+        pitch_semitones: Math.max(-6, Math.min(6, Math.trunc(args.semitones))),
+      };
+      return clone(snapshotWithLivePosition());
+    },
+    set_tempo_rate: (args: { rate: number }) => {
+      snapshotWithLivePosition();
+      currentPlaybackSnapshot = {
+        ...currentPlaybackSnapshot,
+        tempo_rate: Number.isNaN(args.rate)
+          ? 1
+          : Math.max(0.5, Math.min(1.5, args.rate)),
+      };
+      schedulePlaybackEnd();
       return clone(currentPlaybackSnapshot);
     },
     set_stem_volume: (args: any) => {
