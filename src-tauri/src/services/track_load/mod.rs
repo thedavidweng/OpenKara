@@ -9,6 +9,10 @@
 #[cfg(feature = "streaming-sources")]
 pub(crate) mod preview;
 #[cfg(feature = "streaming-sources")]
+mod preview_mux;
+#[cfg(all(test, feature = "streaming-sources"))]
+mod preview_mux_tests;
+#[cfg(feature = "streaming-sources")]
 mod preview_stream;
 pub(crate) mod reconnect;
 mod request;
