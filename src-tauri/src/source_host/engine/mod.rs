@@ -292,6 +292,7 @@ fn host_setup(config: &HostConfig, release: &Release) -> HostResult<host_api::Ho
         owner_binding,
         storage_root: config.data_root.clone(),
         network: SourceNetwork {
+            trusted: config.dev_trusted_registry_origins.clone(),
             origins,
             cookies: Default::default(),
             timeout: config.operation_timeout,

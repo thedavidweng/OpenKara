@@ -2,6 +2,18 @@ use super::{incompatible, network, types::*, MediaResponse, SourceHost};
 use std::{fs, path::PathBuf};
 
 impl SourceHost {
+    pub fn validate_media_descriptor(
+        &self,
+        id: &str,
+        descriptor: &ResourceDescriptor,
+    ) -> HostResult<()> {
+        let description = self.description(id)?;
+        network::validate_descriptor(
+            &self.inner.config,
+            descriptor,
+            &description.manifest.media_origins,
+        )
+    }
     pub async fn download_media(
         &self,
         id: &str,
@@ -73,6 +85,7 @@ impl SourceHost {
             &descriptor.headers,
             Some(&description.manifest.media_origins),
             false,
+            &self.inner.config.dev_trusted_registry_origins,
             &cancellation,
             range,
         )
@@ -132,6 +145,7 @@ impl SourceHost {
             &descriptor.headers,
             Some(&description.manifest.resource_origins),
             false,
+            &self.inner.config.dev_trusted_registry_origins,
             &cancel,
         )
         .await?;

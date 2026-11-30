@@ -1,5 +1,6 @@
 #[cfg(test)]
 pub(crate) mod describe;
+mod dev_registry;
 mod discovery;
 mod engine;
 mod install;
@@ -163,6 +164,9 @@ impl SourceHost {
         }
     }
     pub async fn new(config: HostConfig) -> HostResult<Self> {
+        if let Some(error) = &config.configuration_error {
+            return Err(error.clone());
+        }
         fs::create_dir_all(&config.data_root)?;
         let mut stored: StoredState = match fs::read(config.data_root.join("state.json")) {
             Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| {

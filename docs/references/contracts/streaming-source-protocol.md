@@ -1,4 +1,4 @@
-# Streaming Source protocol 2.2
+# Streaming Source protocol 2.3
 
 Status: implemented host contract for protocol major 2 on the `openkara-js`
 runtime. See the [source host](source-host.md) for registry distribution,
@@ -95,6 +95,14 @@ keeps working and can omit fields that minor 1 added.
 The optional `lyrics` capability adds the method `lyrics.get`. See
 [Lyrics](#lyrics).
 
+### Changes in 2.3
+
+`media.resolve` can return `kind: "multitrack"` for Online Preview.
+The host validates a `kit_mux_v1` container and its stem list. This variant
+does not change single-stream media or refusal results. See
+[multitrack preview](#multitrack-preview) and
+[ADR 0051](../../adr/0051-stream-multitrack-preview-stems-from-chunked-containers.md).
+
 ## Package and identity
 
 A registry package is an npm-style gzip tarball. Every member sits under a
@@ -110,7 +118,7 @@ scripts. A listed version is at most 32 MiB of archive bytes.
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `package_id`, `publisher`, `source_id`    | Stable package, publisher, and source identity. The source id is lowercase ASCII `[a-z][a-z0-9_-]{0,63}`.                        |
 | `version`, `minimum_host_version`         | SemVer strings. The host uses SemVer ordering.                                                                                   |
-| `protocol`                                | `{ "majors": [2], "minor": 2 }`. The majors list is nonempty.                                                                    |
+| `protocol`                                | `{ "majors": [2], "minor": 3 }`. The majors list is nonempty.                                                                    |
 | `runtime`                                 | `{ "kind": "openkara-js", "major": 1 }` for the embedded engine.                                                                 |
 | `entry`, `name`, `description`, `license` | Relative `.mjs` entry, plain display text, SPDX expression. No HTML or executable presentation.                                  |
 | `capabilities`                            | Known capability strings listed below.                                                                                           |
@@ -263,6 +271,8 @@ resource handles to the UI.
 
 - `{kind:"media", media:{url, headers, expires_at, content_type,
   file_extension, size_bytes, duration_ms, bit_rate}}`;
+- `{kind:"multitrack", container:PreviewContainer, stems:PreviewStemSpec[]}`
+  for `purpose: "preview"` only;
 - `{kind:"refusal", refusal:ImportRefusal}`.
 
 The three numeric metadata fields and `expires_at` can be null.
@@ -285,6 +295,77 @@ host handles downloads and temporary files, and re-resolves expired URLs
 through the bounded preview refresh path. A resolution never writes a
 library row. Import uses the one shared host job and the normal Library
 Decisions.
+
+### Multitrack preview
+
+One container carries all stems. A package returns this descriptor, not audio
+bytes or separate download URLs:
+
+```json
+{
+  "kind": "multitrack",
+  "container": {
+    "format": "kit_mux_v1",
+    "url": "https://media.example/song.mux",
+    "headers": {},
+    "expires_at": null,
+    "size_bytes": 1000000,
+    "duration_ms": 180000
+  },
+  "stems": [
+    {
+      "id": "accompaniment",
+      "entry_id": 2,
+      "role": "accompaniment",
+      "label": null,
+      "file_extension": "ogg",
+      "content_type": "audio/ogg",
+      "size_bytes": 500000
+    },
+    {
+      "id": "lead_vocal_0",
+      "entry_id": 3,
+      "role": "lead_vocal",
+      "label": "Singer 1",
+      "file_extension": "ogg",
+      "content_type": "audio/ogg",
+      "size_bytes": 450000
+    }
+  ]
+}
+```
+
+`PreviewContainer` has `format`, `url`, `headers`, `expires_at`,
+`size_bytes`, and `duration_ms`. The last three fields can be null.
+`PreviewStemSpec` has `id`, `entry_id`, `role`, `label`, `file_extension`,
+`content_type`, and `size_bytes`. `label` and `content_type` can be null.
+Stem size is a nonnegative integer in bytes.
+
+The host applies these rules:
+
+- `format` is `kit_mux_v1`.
+- The stem list has 1 to 8 entries.
+- Each `id` matches `^[a-z0-9_]{1,32}$`. Ids are unique in the list.
+- Each `entry_id` is an integer from 1 to 255. Entry ids are unique.
+- Roles are `accompaniment`, `lead_vocal`, or `backing_vocal`. At least
+  one stem has role `accompaniment`. More than one lead stem is valid.
+- Extensions are `ogg`, `mp3`, `m4a`, `aac`, `flac`, or `wav`.
+- The container uses a declared `media_origins` entry and the same URL
+  and header policy as single-stream media. HTTP is not valid without
+  an explicit [development override](source-host.md#development-registry-overrides).
+
+An invalid multitrack descriptor returns the typed error `invalid_resource`.
+A multitrack result for import returns `unsupported_operation`. Neither
+result creates a file or a library row.
+
+The `kit_mux_v1` byte stream starts with magic `01 CE D7 0E`. A directory
+follows. Each directory entry has `entry_id: u8` and `total_size: u32_be`.
+The first repeated entry id ends the directory. That byte starts the first
+chunk header, not another directory entry. Each chunk has a 9-byte header:
+`entry_id: u8`, `chunk_len: u32_be`, and `file_offset: u32_be`. Its payload
+has `chunk_len` bytes. The payload belongs at `file_offset` in that entry.
+All integers use unsigned big-endian form. The source selects the audio
+entries. The host has no service-specific entry names or XML rules.
 
 ### Lyrics
 

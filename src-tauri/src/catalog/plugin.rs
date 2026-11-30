@@ -127,8 +127,16 @@ struct Details {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Resolution {
-    Media { media: Media },
-    Refusal { refusal: Refusal },
+    Media {
+        media: Media,
+    },
+    Multitrack {
+        #[serde(flatten)]
+        resolved: ResolvedMultitrack,
+    },
+    Refusal {
+        refusal: Refusal,
+    },
 }
 #[derive(Deserialize)]
 struct Media {
@@ -465,7 +473,21 @@ impl PluginStreamingSource {
         }
     }
     fn resolution(&self, id: &str, purpose: &str) -> Result<Resolution, CatalogError> {
-        decode(self.request("media.resolve", json!({"track_id":id,"purpose":purpose}))?)
+        let value = self.request("media.resolve", json!({"track_id":id,"purpose":purpose}))?;
+        if value["kind"] == "multitrack" {
+            if purpose != "preview" {
+                return Err(host_error(HostError::new(
+                    "unsupported_operation",
+                    "Multitrack media is available only for preview.",
+                )));
+            }
+            let resolved = super::multitrack::parse(value)?;
+            self.host
+                .validate_media_descriptor(&self.source_id, &resolved.container.descriptor)
+                .map_err(host_error)?;
+            return Ok(Resolution::Multitrack { resolved });
+        }
+        decode(value)
     }
     fn media_descriptor(media: Media) -> Result<(ResourceDescriptor, String), CatalogError> {
         if media.file_extension.is_empty()
@@ -614,6 +636,7 @@ impl StreamingSource for PluginStreamingSource {
         }
         let track = self.cache.get(&self.source_id, id);
         match self.resolution(id, "import")? {
+            Resolution::Multitrack { .. } => unreachable!("import rejects multitrack resolution"),
             Resolution::Refusal { refusal } => Ok(StreamingResolveOutcome::Refusal(self.refusal(
                 refusal,
                 track.as_ref().map(|t| t.title.as_str()).unwrap_or(""),
@@ -668,6 +691,9 @@ impl StreamingSource for PluginStreamingSource {
     fn preview(&self, id: &str) -> Result<StreamingPreviewOutcome, CatalogError> {
         let track = self.cache.get(&self.source_id, id);
         match self.resolution(id, "preview")? {
+            Resolution::Multitrack { resolved } => {
+                Ok(StreamingPreviewOutcome::Multitrack(resolved))
+            }
             Resolution::Media { media } => {
                 let (descriptor, extension) = Self::media_descriptor(media)?;
                 Ok(StreamingPreviewOutcome::Stream(ResolvedStreamingUrl {

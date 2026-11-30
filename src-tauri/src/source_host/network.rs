@@ -15,16 +15,53 @@ use std::{
 };
 
 pub(crate) fn origin(value: &str) -> HostResult<String> {
+    checked_origin(value, &[])
+}
+
+pub(crate) fn configured_origin(config: &HostConfig, value: &str) -> HostResult<String> {
+    checked_origin(value, &config.dev_trusted_registry_origins)
+}
+
+fn checked_origin(value: &str, trusted: &[String]) -> HostResult<String> {
     let url = Url::parse(value).map_err(|_| invalid())?;
     let authority = url
         .as_str()
         .split_once("://")
         .map(|(_, rest)| rest.split(['/', '?', '#']).next().unwrap_or_default())
         .unwrap_or_default();
-    if url.scheme() != "https" || url.host_str().is_none() || authority.contains('@') {
+    let exact = url.origin().ascii_serialization();
+    let dev = trusted.contains(&exact);
+    if (!dev && url.scheme() != "https")
+        || !matches!(url.scheme(), "http" | "https")
+        || url.host_str().is_none()
+        || authority.contains('@')
+    {
         return Err(invalid());
     }
-    Ok(url.origin().ascii_serialization())
+    if let Ok(ip) = url
+        .host_str()
+        .unwrap_or_default()
+        .trim_matches(['[', ']'])
+        .parse::<IpAddr>()
+    {
+        if !dev && !public(ip) {
+            return Err(invalid());
+        }
+    }
+    Ok(exact)
+}
+
+pub(crate) fn validate_descriptor(
+    config: &HostConfig,
+    descriptor: &ResourceDescriptor,
+    origins: &[String],
+) -> HostResult<()> {
+    let exact = configured_origin(config, &descriptor.url)?;
+    if !origins.contains(&exact) {
+        return Err(invalid());
+    }
+    headers(&descriptor.headers)?;
+    Ok(())
 }
 /// Resolves names for the shared source client and refuses any non-public
 /// address, so a pooled connection never reaches the local network.
@@ -132,18 +169,28 @@ pub(crate) async fn response(
     values: &BTreeMap<String, String>,
     origins: Option<&[String]>,
     test_distribution: bool,
+    trusted: &[String],
     cancellation: &Cancellation,
 ) -> HostResult<reqwest::Response> {
-    response_range(url, values, origins, test_distribution, cancellation, None)
-        .await?
-        .error_for_status()
-        .map_err(|_| HostError::new("network", "Source download is unavailable. Retry later."))
+    response_range(
+        url,
+        values,
+        origins,
+        test_distribution,
+        trusted,
+        cancellation,
+        None,
+    )
+    .await?
+    .error_for_status()
+    .map_err(|_| HostError::new("network", "Source download is unavailable. Retry later."))
 }
 pub(crate) async fn response_range(
     url: &str,
     values: &BTreeMap<String, String>,
     origins: Option<&[String]>,
     test_distribution: bool,
+    trusted: &[String],
     cancellation: &Cancellation,
     range: Option<(u64, Option<u64>)>,
 ) -> HostResult<reqwest::Response> {
@@ -162,6 +209,7 @@ pub(crate) async fn response_range(
         );
     }
     let outgoing = Outgoing {
+        trusted,
         method: Method::GET,
         headers: values,
         body: None,
@@ -183,6 +231,7 @@ pub(crate) async fn response_range(
 }
 
 struct Outgoing<'a> {
+    trusted: &'a [String],
     method: Method,
     headers: HeaderMap,
     body: Option<Vec<u8>>,
@@ -218,12 +267,15 @@ async fn send(
     for hop in 0..=5 {
         cancellation.check()?;
         let hostname = url.host_str().ok_or_else(invalid)?.to_string();
+        let dev = outgoing
+            .trusted
+            .contains(&url.origin().ascii_serialization());
         let test_loopback = cfg!(test)
             && test_distribution
             && url.scheme() == "http"
             && matches!(hostname.as_str(), "127.0.0.1" | "localhost" | "[::1]");
         if !test_loopback {
-            origin(url.as_str())?;
+            checked_origin(url.as_str(), outgoing.trusted)?;
         }
         if let Some(origins) = origins {
             if !origins
@@ -240,11 +292,11 @@ async fn send(
         #[cfg(not(test))]
         let upstream: Option<&String> = None;
         if let Ok(ip) = hostname.trim_matches(['[', ']']).parse::<IpAddr>() {
-            if !test_loopback && !public(ip) {
+            if !test_loopback && !dev && !public(ip) {
                 return Err(invalid());
             }
         }
-        let (client, target) = if upstream.is_none() && !test_loopback {
+        let (client, target) = if upstream.is_none() && !test_loopback && !dev {
             (shared_client().clone(), url.clone())
         } else {
             let builder = reqwest::Client::builder()
@@ -346,6 +398,7 @@ pub(crate) const MAX_SOURCE_RESPONSE: u64 = 8 * 1024 * 1024;
 
 /// What one source may reach: its declared origins and its own cookie jar.
 pub(crate) struct SourceNetwork {
+    pub(crate) trusted: Vec<String>,
     pub(crate) origins: Vec<String>,
     pub(crate) cookies: Jar,
     pub(crate) timeout: Duration,
@@ -356,6 +409,7 @@ pub(crate) struct SourceNetwork {
 impl SourceNetwork {
     pub(crate) fn without_cookies(&self) -> Self {
         Self {
+            trusted: self.trusted.clone(),
             origins: self.origins.clone(),
             cookies: Jar::default(),
             timeout: self.timeout,
@@ -439,6 +493,7 @@ pub(crate) async fn source_request(
         ));
     }
     let outgoing = Outgoing {
+        trusted: &network.trusted,
         method,
         headers: request_headers(&request.headers)?,
         body: request.body,

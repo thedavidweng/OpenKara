@@ -245,6 +245,9 @@ fn resolve_url(ctx: &PreviewContext) -> Result<(PreviewMedia, String), PlaybackE
     )
     .map_err(|error| PlaybackError::Internal(error.message))?;
     match outcome {
+        StreamingPreviewOutcome::Multitrack(_) => Err(PlaybackError::Internal(
+            "multitrack preview decoding is not available".into(),
+        )),
         StreamingPreviewOutcome::Stream(resolved) => Ok((
             PreviewMedia::Host {
                 host: ctx.host.clone(),

@@ -11,6 +11,8 @@ mod job;
 #[cfg(feature = "streaming-sources")]
 pub mod matching;
 #[cfg(feature = "streaming-sources")]
+mod multitrack;
+#[cfg(feature = "streaming-sources")]
 mod plugin;
 #[cfg(all(test, feature = "streaming-sources"))]
 mod plugin_tests;
@@ -51,8 +53,6 @@ pub use streaming::{
     ResolveProgress, StreamingSource,
 };
 pub use types::StreamingCredentials;
-#[cfg(feature = "streaming-sources")]
-pub use types::StreamingPreviewOutcome;
 pub use types::{
     is_video_source_queue_id, streaming_preview_queue_id, streaming_preview_reference,
     youtube_queue_id, CatalogError, ImportConflictPrompt, ImportRefusalReason,
@@ -61,6 +61,10 @@ pub use types::{
     StreamingImportStatus, StreamingImportTrackState, StreamingPlaylistDetail,
     StreamingPlaylistListing, StreamingPlaylistSummary, StreamingSessionSnapshot, StreamingTrack,
     StreamingTrackListing, VideoQueueItem, VideoUnavailableReason, YOUTUBE_SOURCE_ID,
+};
+#[cfg(feature = "streaming-sources")]
+pub use types::{
+    PreviewContainer, PreviewStemRole, PreviewStemSpec, ResolvedMultitrack, StreamingPreviewOutcome,
 };
 pub use video::{FakeVideoPage, FakeVideoSource, GatedVideoSource, VideoSource};
 pub use youtube::{parse_youtube_url, LiveYoutubeFetcher, YoutubeVideoSource};

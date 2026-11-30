@@ -1,4 +1,5 @@
 use super::plugin::{normalize_isrc, Track};
+use super::types::StreamingResolveOutcome;
 use super::*;
 use crate::source_host::test_support::{fixture_manifest, RegistryFixture};
 use crate::source_host::{HostConfig, SourceHost, SourceManifest};
@@ -7,6 +8,128 @@ use std::sync::Arc;
 
 const API_ORIGIN: &str = "https://api.streaming-fixture.test";
 const MEDIA_ROOT: &str = "https://raw.githubusercontent.com/thedavidweng/OpenKara/f439d2d94edff292b2f38b10bbe279a2e355e7dc/src-tauri/tests/fixtures/audio/fixture";
+
+#[tokio::test]
+async fn protocol_v23_multitrack_and_legacy_resolutions_use_the_real_adapter() {
+    let root = tempfile::tempdir().unwrap();
+    let mut registry = RegistryFixture::on_port("org.openkara.sources", 43102).await;
+    let media_url = "https://media.openkara.test/audio.wav";
+    let multitrack = json!({"kind":"multitrack",
+        "container":{"format":"kit_mux_v1","url":media_url,"headers":{},"expires_at":null,
+            "size_bytes":1000,"duration_ms":2000},
+        "stems":[{"id":"accompaniment","entry_id":1,"role":"accompaniment","label":null,
+            "file_extension":"ogg","content_type":"audio/ogg","size_bytes":500}]});
+    let mut answers = json!({
+        "valid":multitrack,
+        "media":{"kind":"media","media":{"url":media_url,"headers":{},"expires_at":null,"file_extension":"wav"}},
+        "refusal":{"kind":"refusal","refusal":{"reason":"trial_clip","message":"Fixture refusal."}}
+    });
+    for (id, pointer, invalid) in [
+        ("format", "/container/format", json!("zip")),
+        ("empty", "/stems", json!([])),
+        ("id", "/stems/0/id", json!("Bad ID")),
+        ("entry", "/stems/0/entry_id", json!(256)),
+        ("role", "/stems/0/role", json!("lead_vocal")),
+        ("extension", "/stems/0/file_extension", json!("exe")),
+        (
+            "undeclared",
+            "/container/url",
+            json!("https://other.openkara.test/audio"),
+        ),
+        (
+            "http",
+            "/container/url",
+            json!("http://media.openkara.test/audio"),
+        ),
+        (
+            "private",
+            "/container/url",
+            json!("https://127.0.0.1/audio"),
+        ),
+        (
+            "header",
+            "/container/headers",
+            json!({"Authorization":"fixture"}),
+        ),
+        ("newline", "/container/headers", json!({"Cookie":"a\r\nb"})),
+        (
+            "duplicates",
+            "/container/headers",
+            json!({"Cookie":"a","cookie":"b"}),
+        ),
+    ] {
+        let mut value = multitrack.clone();
+        *value.pointer_mut(pointer).unwrap() = invalid;
+        answers[id] = value;
+    }
+    let mut permitted = multitrack.clone();
+    permitted["container"]["headers"] = json!({"Referer":"https://media.openkara.test/","User-Agent":"Fixture","Cookie":"fixture=1"});
+    answers["headers"] = permitted;
+    let packages: Vec<_> = (0..=3)
+        .map(|minor| {
+            let mut manifest = fixture_manifest(&format!("protocol{minor}"), "1.0.0");
+            manifest.package_id = registry.package_id(&manifest.source_id);
+            manifest.protocol.minor = minor;
+            manifest.capabilities = vec!["preview".into(), "import".into()];
+            manifest.authentication = json!({"flow":"none"});
+            manifest.requires_authentication.clear();
+            manifest.media_origins = vec!["https://media.openkara.test".into()];
+            let source = crate::source_host::test_support::ENGINE_FIXTURE_SOURCE
+                .replace("__MANIFEST__", &serde_json::to_string(&manifest).unwrap())
+                .replace(
+                    "\"media.resolve\": resolveMedia",
+                    &format!("\"media.resolve\": (params) => ({answers})[params.track_id]"),
+                );
+            (manifest, source)
+        })
+        .collect();
+    registry.publish_sources(&packages).await;
+    let mut config = HostConfig::fixture(root.path().into(), "0.21.0".into());
+    config.allow_test_distribution_http = false;
+    config.dev_trusted_registry_origins = vec!["http://127.0.0.1:43102".into()];
+    config.add_fixture_resource(
+        media_url.into(),
+        vec!["93.184.216.34".parse().unwrap()],
+        b"fixture audio".to_vec(),
+    );
+    let host = SourceHost::new(config).await.unwrap();
+    host.add_registry(&registry.url()).await.unwrap();
+    for (manifest, _) in &packages {
+        host.install_package(
+            registry.registry_id(),
+            &manifest.package_id,
+            None,
+            false,
+            false,
+        )
+        .await
+        .unwrap();
+        host.set_enabled(&manifest.source_id, true, false)
+            .await
+            .unwrap();
+    }
+    let path = root.path().to_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        for minor in 0..=3 {
+            let source = PluginStreamingSource::open(host.clone(), format!("protocol{minor}"), path.clone()).unwrap();
+            assert!(matches!(source.preview("media").unwrap(), StreamingPreviewOutcome::Stream(_)));
+            let StreamingResolveOutcome::File(file) = source.resolve("media", &NoResolveProgress).unwrap() else { panic!("legacy import") };
+            std::fs::remove_file(file.path).unwrap();
+            assert!(matches!(source.preview("refusal").unwrap(), StreamingPreviewOutcome::Refusal(_)));
+            assert!(matches!(source.resolve("refusal", &NoResolveProgress).unwrap(), StreamingResolveOutcome::Refusal(_)));
+            for id in ["valid", "headers"] {
+                let StreamingPreviewOutcome::Multitrack(resolved) = source.preview(id).unwrap() else { panic!("multitrack preview") };
+                assert_eq!(resolved.stems[0].entry_id, 1);
+                assert_eq!(resolved.container.duration_ms, Some(2000));
+                assert_eq!(resolved.container.size_bytes, Some(1000));
+                assert!(matches!(source.resolve(id, &NoResolveProgress), Err(CatalogError::SourceFailure { code, .. }) if code == "unsupported_operation"));
+            }
+            for id in ["format", "empty", "id", "entry", "role", "extension", "undeclared", "http", "private", "header", "newline", "duplicates"] {
+                assert!(matches!(source.preview(id), Err(CatalogError::SourceFailure { code, .. }) if code == "invalid_resource"), "{id}");
+            }
+        }
+    }).await.unwrap();
+}
 
 /// One registry package built from the repo's single-file engine fixture: the
 /// web package gets the wider capability set, the plugin package the smaller.

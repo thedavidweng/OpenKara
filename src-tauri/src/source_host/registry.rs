@@ -134,7 +134,7 @@ pub(crate) fn https_url(config: &HostConfig, value: &str) -> HostResult<String> 
         && url.scheme() == "http"
         && matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
     if !test_loopback {
-        network::origin(url.as_str())?;
+        network::configured_origin(config, url.as_str())?;
     }
     Ok(url.to_string())
 }
@@ -173,11 +173,11 @@ fn unique<T: Ord>(values: impl IntoIterator<Item = T>) -> bool {
     let mut seen = BTreeSet::new();
     values.into_iter().all(|value| seen.insert(value))
 }
-fn exact_origins(origins: &[String]) -> bool {
+fn exact_origins(config: &HostConfig, origins: &[String]) -> bool {
     unique(origins)
-        && origins
-            .iter()
-            .all(|origin| network::origin(origin).is_ok_and(|exact| exact == *origin))
+        && origins.iter().all(|origin| {
+            network::configured_origin(config, origin).is_ok_and(|exact| exact == *origin)
+        })
 }
 
 /// Decodes an npm-style Subresource Integrity value; only one SHA-512 digest is accepted.
@@ -225,8 +225,8 @@ pub(crate) fn validate(config: &HostConfig, registry: &SourceRegistry) -> HostRe
                     .urls
                     .iter()
                     .any(|url| https_url(config, url).is_err())
-                || !exact_origins(&version.resource_origins)
-                || !exact_origins(&version.media_origins)
+                || !exact_origins(config, &version.resource_origins)
+                || !exact_origins(config, &version.media_origins)
                 || !unique(&version.capabilities)
                 || !version
                     .capabilities
@@ -247,6 +247,7 @@ pub(crate) async fn fetch(config: &HostConfig, url: &str) -> HostResult<SourceRe
         &BTreeMap::new(),
         None,
         test_http(config),
+        &config.dev_trusted_registry_origins,
         &cancel,
         None,
     )
@@ -393,16 +394,21 @@ async fn fetch_package(
     progress: Progress<'_>,
 ) -> Result<Vec<u8>, Failure> {
     let larger = || Failure::WrongBytes("larger than the declared size".into());
-    let mut response =
-        network::response_range(url, &BTreeMap::new(), None, test_http(config), cancel, None)
-            .await
-            .map_err(|error| match error.code.as_str() {
-                "cancelled" => Failure::Cancelled(error),
-                "invalid_resource" => {
-                    Failure::Unavailable("not a permitted public HTTPS address".into())
-                }
-                _ => Failure::Unavailable("unreachable".into()),
-            })?;
+    let mut response = network::response_range(
+        url,
+        &BTreeMap::new(),
+        None,
+        test_http(config),
+        &config.dev_trusted_registry_origins,
+        cancel,
+        None,
+    )
+    .await
+    .map_err(|error| match error.code.as_str() {
+        "cancelled" => Failure::Cancelled(error),
+        "invalid_resource" => Failure::Unavailable("not a permitted public HTTPS address".into()),
+        _ => Failure::Unavailable("unreachable".into()),
+    })?;
     if !response.status().is_success() {
         return Err(Failure::Unavailable(format!(
             "HTTP {}",
@@ -531,7 +537,7 @@ fn install_verified(
         &fs::read(root.join("manifest.json")).map_err(|_| invalid_package())?,
     )
     .map_err(|_| invalid_package())?;
-    check_manifest(&manifest, package, version)?;
+    check_manifest(config, &manifest, package, version)?;
     if !root.join(install::relative(&manifest.entry)?).is_file() {
         return Err(invalid_package());
     }
@@ -558,6 +564,7 @@ fn install_verified(
 }
 
 fn check_manifest(
+    config: &HostConfig,
     manifest: &SourceManifest,
     package: &RegistryPackage,
     version: &RegistryVersion,
@@ -566,7 +573,7 @@ fn check_manifest(
         left.iter().collect::<BTreeSet<_>>() == right.iter().collect::<BTreeSet<_>>()
     };
     if !basic_manifest(manifest)
-        || validate_declarations(manifest).is_err()
+        || validate_declarations(config, manifest).is_err()
         || manifest.source_id != package.source_id
         || manifest.package_id != package.package_id
         || manifest.version != version.version
@@ -603,13 +610,13 @@ fn basic_manifest(manifest: &SourceManifest) -> bool {
         && !manifest.license.is_empty()
 }
 /// Checks the declared origins and authentication flow of a manifest.
-fn validate_declarations(manifest: &SourceManifest) -> HostResult<()> {
+fn validate_declarations(config: &HostConfig, manifest: &SourceManifest) -> HostResult<()> {
     for origin in manifest
         .resource_origins
         .iter()
         .chain(&manifest.media_origins)
     {
-        if network::origin(origin)? != *origin {
+        if network::configured_origin(config, origin)? != *origin {
             return Err(mismatch());
         }
     }

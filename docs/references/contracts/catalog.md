@@ -1,6 +1,6 @@
 # Catalog Contract
 
-The source boundary is specified in [Streaming Source protocol 2.0](streaming-source-protocol.md). Production source discovery uses the host registry. Developer mocks are UI-only fixtures and never replace production discovery or process execution.
+The source boundary is specified in [Streaming Source protocol 2.3](streaming-source-protocol.md). Production source discovery uses the host registry. Developer mocks are UI-only fixtures and never replace production discovery or process execution.
 
 ## Identity and lifecycle
 
@@ -92,6 +92,20 @@ Web sign-in uses host-controlled windows and declared cookie capture. Credential
 Cursors are opaque and bound to the source and listing. A null next cursor ends pagination. Remote ids can collide across sources; identity is always `(source_id,remote_id)`.
 
 ## Import and preview
+
+The Rust adapter accepts single-stream `media` and `refusal` results from
+all protocol 2.x sources. Protocol minor 3 adds `multitrack` for preview
+only. The internal `StreamingPreviewOutcome::Multitrack` retains the
+validated `kit_mux_v1` container and 1 to 8 stem specifications. These
+descriptors do not cross Tauri IPC or change track listing payloads.
+The [source protocol](streaming-source-protocol.md#multitrack-preview)
+defines the schema and validation rules. Malformed multitrack data returns
+`invalid_resource`. Import rejects multitrack with `unsupported_operation`
+before any download or library write.
+
+Development registry overrides do not change catalog identity. The
+[source host](source-host.md#development-registry-overrides) defines their
+exact-origin policy and official registry owner binding.
 
 `start_streaming_import(source_id,remote_track_ids,remote_playlist_id,job_id)` and `continue_streaming_import(action)` return `StreamingImportProgress`. The caller creates a unique `job_id` and stores the source/job pair before invoking start. All subsequent progress must match both identifiers, including the first event while start remains pending. `remote_playlist_id` is nullable. `cancel_streaming_import()` cancels the global job. `get_streaming_import_status()` returns its latest `StreamingImportJobSnapshot` or null. One global job runs at a time; its source cannot change when selection changes.
 
