@@ -7,6 +7,8 @@ mod pitch_tempo_render;
 mod pitch_tempo_tests;
 mod resampler_cache;
 #[cfg(test)]
+mod resampler_continuity_tests;
+#[cfg(test)]
 mod transport_tests;
 
 pub use resampler_cache::ResamplerCache;
@@ -141,6 +143,17 @@ pub fn render_output_buffer(
     if resampler_cache.dsp_revision != playback.dsp_revision {
         resampler_cache.reset_dsp_state();
         resampler_cache.dsp_revision = playback.dsp_revision;
+        if let Some(track) = playback.current_track.as_ref() {
+            let source_channels = track.original_audio.channels;
+            let input_capacity = resampler_cache.prewarm(
+                track.transport_sample_rate_hz(),
+                device_sample_rate,
+                source_channels,
+            );
+            let scratch_samples = input_capacity * source_channels;
+            stem_scratch.resize(scratch_samples, 0.0);
+            mix_scratch.resize(scratch_samples, 0.0);
+        }
     }
     if playback.pitch_semitones == 0
         && playback.tempo_rate == 1.0
@@ -286,6 +299,8 @@ pub fn render_output_buffer(
             peak_accumulator.process(output, rendered_samples, device_channels, peak_ring);
 
             playback.advance_render_frame(src_frames_advanced);
+            playback.dsp_pending =
+                resampler_cache.has_carry() || crossfade_incoming_resampler_cache.has_carry();
 
             let mut total_rendered = rendered_samples;
             if !has_streaming
@@ -498,6 +513,7 @@ pub fn render_output_buffer(
     peak_accumulator.process(output, rendered, device_channels, peak_ring);
 
     playback.advance_render_frame(src_frames_advanced);
+    playback.dsp_pending = resampler_cache.has_carry();
 
     if has_streaming {
         finalize_streaming_natural_end(playback);

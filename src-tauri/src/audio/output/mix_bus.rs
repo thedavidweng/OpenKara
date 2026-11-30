@@ -145,84 +145,73 @@ fn mix_stem_rubato(
 ) -> (usize, u64) {
     let src_channels = audio.channels;
     let total_src_frames = audio.samples.len() / src_channels;
-    let src_start_frame = start_frame as usize;
+    let mut src_cursor = start_frame as usize + resampler_cache.carry_source_frames() as usize;
+    let mut mix_scratch = std::mem::take(&mut resampler_cache.source_scratch);
 
-    if src_start_frame >= total_src_frames {
-        return (0, 0);
-    }
-
-    let output_frames = output.len() / device_channels;
-    if output_frames == 0 {
-        return (0, 0);
-    }
-
-    // Feed exactly input_frames_next(); zero-pad only at end-of-track.
-    let Some(entry) = resampler_cache.get_or_create_mut(
+    let result = resample_chunks(
+        output,
+        &mut mix_scratch,
+        src_channels,
         audio.sample_rate_hz,
         device_sample_rate,
-        0,
-        output_frames,
-    ) else {
-        return (0, 0);
-    };
-    let input_needed = entry.resampler.input_frames_next();
-    let real_available = total_src_frames - src_start_frame;
-    let frames_from_source = real_available.min(input_needed);
-    let feed_frames = input_needed;
+        device_channels,
+        gain,
+        resampler_cache,
+        |input_needed, mix| {
+            let real_frames = input_needed.min(total_src_frames.saturating_sub(src_cursor));
+            mix.resize(real_frames * src_channels, 0.0);
+            for frame in 0..real_frames {
+                for channel in 0..src_channels {
+                    mix[frame * src_channels + channel] =
+                        audio.samples[(src_cursor + frame) * src_channels + channel];
+                }
+            }
+            src_cursor += real_frames;
+            real_frames
+        },
+    );
+    resampler_cache.source_scratch = mix_scratch;
+    result
+}
 
-    let mut max_out_frames = 0usize;
+fn write_mix(
+    output: &mut [f32],
+    mix: &[f32],
+    frames: usize,
+    src_channels: usize,
+    device_channels: usize,
+    gain: f32,
+) {
+    for frame in 0..frames {
+        for out_ch in 0..device_channels {
+            let src_ch = if out_ch < src_channels {
+                out_ch
+            } else {
+                out_ch % src_channels
+            };
+            output[frame * device_channels + out_ch] += mix[frame * src_channels + src_ch] * gain;
+        }
+    }
+}
 
-    // One mono resampler per source channel; planar in, interleaved out.
+fn write_carry(
+    output: &mut [f32],
+    output_offset: usize,
+    frames: usize,
+    src_rate: u32,
+    device_sample_rate: u32,
+    src_channels: usize,
+    device_channels: usize,
+    gain: f32,
+    cache: &ResamplerCache,
+) {
+    let (carry_start, _) = cache.carry_range();
     for src_ch in 0..src_channels {
-        let Some(entry) = resampler_cache.get_or_create_mut(
-            audio.sample_rate_hz,
-            device_sample_rate,
-            src_ch,
-            output_frames,
-        ) else {
+        let Some(entry) = cache.cache.get(&(src_rate, device_sample_rate, src_ch)) else {
             continue;
         };
-
-        // Explicitly zero the tail: resize leaves stale samples past real frames.
-        entry.channel_input.resize(feed_frames, 0.0);
-        entry.channel_input[frames_from_source..].fill(0.0);
-        for (frame, slot) in entry
-            .channel_input
-            .iter_mut()
-            .enumerate()
-            .take(frames_from_source)
-        {
-            *slot = audio.samples[(src_start_frame + frame) * src_channels + src_ch];
-        }
-
-        entry.input_vecs[0] = std::mem::take(&mut entry.channel_input);
-        let input_adapter = match rubato::audioadapter_buffers::direct::SequentialSliceOfVecs::new(
-            &entry.input_vecs,
-            1,
-            feed_frames,
-        ) {
-            Ok(adapter) => adapter,
-            Err(_) => {
-                entry.channel_input = std::mem::take(&mut entry.input_vecs[0]);
-                continue;
-            }
-        };
-
-        let output_adapter = match entry.resampler.process(&input_adapter, None) {
-            Ok(out) => out,
-            Err(_) => {
-                entry.channel_input = std::mem::take(&mut entry.input_vecs[0]);
-                continue;
-            }
-        };
-
-        entry.channel_input = std::mem::take(&mut entry.input_vecs[0]);
-
-        let out_data = output_adapter.take_data();
-
-        let frames_to_write = out_data.len().min(output_frames);
-        for out_frame in 0..frames_to_write {
-            let sample = out_data[out_frame];
+        for frame in 0..frames {
+            let sample = entry.output[0][carry_start + frame];
             for out_ch in 0..device_channels {
                 let target_ch = if out_ch < src_channels {
                     out_ch
@@ -230,106 +219,164 @@ fn mix_stem_rubato(
                     out_ch % src_channels
                 };
                 if target_ch == src_ch {
-                    output[out_frame * device_channels + out_ch] += sample * gain;
+                    output[(output_offset + frame) * device_channels + out_ch] += sample * gain;
                 }
             }
         }
-        max_out_frames = max_out_frames.max(frames_to_write);
     }
-
-    let src_frames_consumed = frames_from_source as u64;
-
-    (max_out_frames * device_channels, src_frames_consumed)
 }
 
-/// Resample source-domain mix (`feed_frames` interleaved, first `real_frames`
-/// live) into device output. Returns `(rendered_samples, real_frames)`.
-fn resample_mix_to_output(
-    output: &mut [f32],
+fn process_chunk(
     mix: &[f32],
     real_frames: usize,
     feed_frames: usize,
     src_channels: usize,
     src_rate: u32,
     device_sample_rate: u32,
-    device_channels: usize,
-    resampler_cache: &mut ResamplerCache,
-) -> (usize, u64) {
-    let output_frames = output.len() / device_channels;
-
-    if src_rate == device_sample_rate {
-        let frames_to_write = real_frames.min(output_frames);
-        for out_frame in 0..frames_to_write {
-            for out_ch in 0..device_channels {
-                let src_ch = if out_ch < src_channels {
-                    out_ch
-                } else {
-                    out_ch % src_channels
-                };
-                output[out_frame * device_channels + out_ch] +=
-                    mix[out_frame * src_channels + src_ch];
-            }
-        }
-        return (frames_to_write * device_channels, real_frames as u64);
-    }
-
-    let mut max_out_frames = 0usize;
-
+    cache: &mut ResamplerCache,
+) -> Option<usize> {
+    let mut produced_frames = None;
     for src_ch in 0..src_channels {
-        let Some(entry) =
-            resampler_cache.get_or_create_mut(src_rate, device_sample_rate, src_ch, output_frames)
-        else {
-            continue;
-        };
-
-        entry.channel_input.resize(feed_frames, 0.0);
-        entry.channel_input[real_frames..].fill(0.0);
-        for (frame, slot) in entry.channel_input.iter_mut().enumerate().take(real_frames) {
-            *slot = mix[frame * src_channels + src_ch];
+        let entry = cache.get_or_create_mut(src_rate, device_sample_rate, src_ch)?;
+        for frame in 0..real_frames {
+            entry.input[0][frame] = mix[frame * src_channels + src_ch];
         }
+        entry.input[0][real_frames..feed_frames].fill(0.0);
 
-        entry.input_vecs[0] = std::mem::take(&mut entry.channel_input);
-        let input_adapter = match rubato::audioadapter_buffers::direct::SequentialSliceOfVecs::new(
-            &entry.input_vecs,
+        let input = rubato::audioadapter_buffers::direct::SequentialSliceOfVecs::new(
+            &entry.input,
             1,
             feed_frames,
-        ) {
-            Ok(adapter) => adapter,
-            Err(_) => {
-                entry.channel_input = std::mem::take(&mut entry.input_vecs[0]);
-                continue;
-            }
-        };
-
-        let output_adapter = match entry.resampler.process(&input_adapter, None) {
-            Ok(out) => out,
-            Err(_) => {
-                entry.channel_input = std::mem::take(&mut entry.input_vecs[0]);
-                continue;
-            }
-        };
-
-        entry.channel_input = std::mem::take(&mut entry.input_vecs[0]);
-        let out_data = output_adapter.take_data();
-
-        let frames_to_write = out_data.len().min(output_frames);
-        for out_frame in 0..frames_to_write {
-            let sample = out_data[out_frame];
-            for out_ch in 0..device_channels {
-                let target_ch = if out_ch < src_channels {
-                    out_ch
-                } else {
-                    out_ch % src_channels
-                };
-                if target_ch == src_ch {
-                    output[out_frame * device_channels + out_ch] += sample;
-                }
-            }
+        )
+        .ok()?;
+        let output_capacity = entry.output[0].len();
+        let mut resampled = rubato::audioadapter_buffers::direct::SequentialSliceOfVecs::new_mut(
+            &mut entry.output,
+            1,
+            output_capacity,
+        )
+        .ok()?;
+        let (_, produced) = entry
+            .resampler
+            .process_into_buffer(&input, &mut resampled, None)
+            .ok()?;
+        if produced_frames.is_some_and(|expected| expected != produced) {
+            return None;
         }
-        max_out_frames = max_out_frames.max(frames_to_write);
+        produced_frames = Some(produced);
+    }
+    produced_frames
+}
+
+fn resample_chunks(
+    output: &mut [f32],
+    mix_scratch: &mut Vec<f32>,
+    src_channels: usize,
+    src_rate: u32,
+    device_sample_rate: u32,
+    device_channels: usize,
+    gain: f32,
+    cache: &mut ResamplerCache,
+    mut fill: impl FnMut(usize, &mut Vec<f32>) -> usize,
+) -> (usize, u64) {
+    let output_frames = output.len() / device_channels;
+    let mut written_frames = 0;
+    let mut presented_src_frames = 0;
+
+    while written_frames < output_frames {
+        if cache.has_carry() {
+            let (start, end) = cache.carry_range();
+            let frames = (end - start).min(output_frames - written_frames);
+            write_carry(
+                output,
+                written_frames,
+                frames,
+                src_rate,
+                device_sample_rate,
+                src_channels,
+                device_channels,
+                gain,
+                cache,
+            );
+            presented_src_frames += cache.take_carry(frames);
+            written_frames += frames;
+            continue;
+        }
+
+        let input_needed = {
+            let Some(entry) = cache.get_or_create_mut(src_rate, device_sample_rate, 0) else {
+                break;
+            };
+            entry.resampler.input_frames_next()
+        };
+        let real_frames = fill(input_needed, mix_scratch);
+        if real_frames == 0 {
+            break;
+        }
+        let Some(produced_frames) = process_chunk(
+            mix_scratch,
+            real_frames,
+            input_needed,
+            src_channels,
+            src_rate,
+            device_sample_rate,
+            cache,
+        ) else {
+            break;
+        };
+        if produced_frames == 0 {
+            break;
+        }
+        cache.store_carry(produced_frames, real_frames as u64);
     }
 
-    (max_out_frames * device_channels, real_frames as u64)
+    (written_frames * device_channels, presented_src_frames)
+}
+
+fn fill_streaming_mix<C: std::borrow::BorrowMut<crate::audio::streaming::AudioConsumer>>(
+    consumers: &mut [C],
+    gains: &[f32],
+    input_needed: usize,
+    src_channels: usize,
+    stem_scratch: &mut Vec<f32>,
+    mix_scratch: &mut Vec<f32>,
+) -> usize {
+    // A drained EOF stem plays silence; it must not hold back longer stems.
+    let mut budget = input_needed;
+    let mut live = false;
+    for consumer in consumers.iter().map(|c| c.borrow()) {
+        if consumer.is_eof() && consumer.available_src_frames() == 0 {
+            continue;
+        }
+        live = true;
+        budget = budget.min(consumer.available_src_frames());
+    }
+    if !live || budget == 0 {
+        return 0;
+    }
+
+    let mix_len = budget * src_channels;
+    mix_scratch.resize(mix_len, 0.0);
+    mix_scratch[..mix_len].fill(0.0);
+    stem_scratch.resize(mix_len, 0.0);
+
+    for (i, consumer) in consumers.iter_mut().enumerate() {
+        let gain = gains.get(i).copied().unwrap_or(0.0);
+        let popped = consumer
+            .borrow_mut()
+            .pop_samples(&mut stem_scratch[..mix_len]);
+        let popped_frames = popped / src_channels;
+        if gain == 0.0 {
+            continue;
+        }
+        for frame in 0..popped_frames {
+            for channel in 0..src_channels {
+                mix_scratch[frame * src_channels + channel] +=
+                    stem_scratch[frame * src_channels + channel] * gain;
+            }
+        }
+    }
+    budget
 }
 
 /// Source-domain mix bus: every stem (including muted) pops the same frame
@@ -353,75 +400,80 @@ pub(super) fn render_streaming_mix_bus<
 
     let src_rate = consumers[0].borrow().sample_rate_hz;
     let src_channels = consumers[0].borrow().channels.max(1);
+    if src_rate == device_sample_rate {
+        let real_frames = fill_streaming_mix(
+            consumers,
+            gains,
+            output_frames,
+            src_channels,
+            stem_scratch,
+            mix_scratch,
+        );
+        write_mix(
+            output,
+            mix_scratch,
+            real_frames,
+            src_channels,
+            device_channels,
+            1.0,
+        );
+        return (real_frames * device_channels, real_frames as u64);
+    }
 
-    // Shared pop count for every stem this callback.
-    let input_needed = if src_rate == device_sample_rate {
-        output_frames
-    } else {
-        let Some(entry) =
-            resampler_cache.get_or_create_mut(src_rate, device_sample_rate, 0, output_frames)
-        else {
-            return (0, 0);
-        };
-        entry.resampler.input_frames_next()
-    };
+    resample_chunks(
+        output,
+        mix_scratch,
+        src_channels,
+        src_rate,
+        device_sample_rate,
+        device_channels,
+        1.0,
+        resampler_cache,
+        |input_needed, mix| {
+            fill_streaming_mix(
+                consumers,
+                gains,
+                input_needed,
+                src_channels,
+                stem_scratch,
+                mix,
+            )
+        },
+    )
+}
 
-    // A drained EOF stem plays silence; it must not hold back longer stems.
+fn fill_decoded_mix(
+    stems: &[&DecodedAudio],
+    gains: &[f32],
+    src_start: usize,
+    input_needed: usize,
+    src_channels: usize,
+    mix_scratch: &mut Vec<f32>,
+) -> usize {
     let mut budget = input_needed;
-    let mut live = false;
-    for consumer in consumers.iter().map(|c| c.borrow()) {
-        if consumer.is_eof() && consumer.available_src_frames() == 0 {
-            continue;
-        }
-        live = true;
-        budget = budget.min(consumer.available_src_frames());
+    for stem in stems {
+        let total_frames = stem.samples.len() / stem.channels.max(1);
+        budget = budget.min(total_frames.saturating_sub(src_start));
     }
-    if !live {
-        budget = 0;
-    }
-
     if budget == 0 {
-        return (0, 0);
+        return 0;
     }
 
     let mix_len = budget * src_channels;
     mix_scratch.resize(mix_len, 0.0);
     mix_scratch[..mix_len].fill(0.0);
-    stem_scratch.resize(mix_len, 0.0);
-
-    for (i, consumer) in consumers.iter_mut().enumerate() {
-        let gain = gains.get(i).copied().unwrap_or(0.0);
-
-        // Muted stems still pop so transport stays lockstep.
-        let popped = consumer
-            .borrow_mut()
-            .pop_samples(&mut stem_scratch[..mix_len]);
-        let popped_frames = popped / src_channels;
-
-        if gain == 0.0 {
+    for (stem, gain) in stems.iter().zip(gains) {
+        if *gain == 0.0 {
             continue;
         }
-
-        for frame in 0..popped_frames {
-            let src_off = frame * src_channels;
-            let mix_off = frame * src_channels;
-            for ch in 0..src_channels {
-                mix_scratch[mix_off + ch] += stem_scratch[src_off + ch] * gain;
+        for frame in 0..budget {
+            for channel in 0..src_channels {
+                mix_scratch[frame * src_channels + channel] +=
+                    stem.samples[(src_start + frame) * src_channels + channel] * gain;
             }
         }
     }
-
-    resample_mix_to_output(
-        output,
-        mix_scratch,
-        budget,
-        input_needed,
-        src_channels,
-        src_rate,
-        device_sample_rate,
-        device_channels,
-        resampler_cache,
-    )
+    budget
 }
 
 /// Decoded-path source-domain mix bus (same lockstep rule as streaming).
@@ -442,59 +494,42 @@ pub(super) fn render_decoded_mix_bus(
 
     let src_rate = stems[0].sample_rate_hz;
     let src_channels = stems[0].channels.max(1);
-
-    let input_needed = if src_rate == device_sample_rate {
-        output_frames
-    } else {
-        let Some(entry) =
-            resampler_cache.get_or_create_mut(src_rate, device_sample_rate, 0, output_frames)
-        else {
-            return (0, 0);
-        };
-        entry.resampler.input_frames_next()
-    };
-
-    let src_start = start_frame as usize;
-    let mut budget = input_needed;
-    for stem in stems.iter() {
-        let total_frames = stem.samples.len() / stem.channels.max(1);
-        let remaining = total_frames.saturating_sub(src_start);
-        budget = budget.min(remaining);
+    let mut src_cursor = start_frame as usize + resampler_cache.carry_source_frames() as usize;
+    if src_rate == device_sample_rate {
+        let real_frames = fill_decoded_mix(
+            stems,
+            gains,
+            src_cursor,
+            output_frames,
+            src_channels,
+            mix_scratch,
+        );
+        write_mix(
+            output,
+            mix_scratch,
+            real_frames,
+            src_channels,
+            device_channels,
+            1.0,
+        );
+        return (real_frames * device_channels, real_frames as u64);
     }
 
-    if budget == 0 {
-        return (0, 0);
-    }
-
-    let mix_len = budget * src_channels;
-    mix_scratch.resize(mix_len, 0.0);
-    mix_scratch[..mix_len].fill(0.0);
-
-    for (i, stem) in stems.iter().enumerate() {
-        let gain = gains.get(i).copied().unwrap_or(0.0);
-        if gain == 0.0 {
-            // Muted: still advances with budget (lockstep).
-            continue;
-        }
-        for frame in 0..budget {
-            let src_off = (src_start + frame) * src_channels;
-            let mix_off = frame * src_channels;
-            for ch in 0..src_channels {
-                mix_scratch[mix_off + ch] += stem.samples[src_off + ch] * gain;
-            }
-        }
-    }
-
-    resample_mix_to_output(
+    resample_chunks(
         output,
         mix_scratch,
-        budget,
-        input_needed,
         src_channels,
         src_rate,
         device_sample_rate,
         device_channels,
+        1.0,
         resampler_cache,
+        |input_needed, mix| {
+            let real_frames =
+                fill_decoded_mix(stems, gains, src_cursor, input_needed, src_channels, mix);
+            src_cursor += real_frames;
+            real_frames
+        },
     )
 }
 
