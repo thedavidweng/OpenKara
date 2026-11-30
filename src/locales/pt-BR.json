@@ -226,15 +226,16 @@
     "resync": "Ressincronizado −{{delta}} ms",
     "reconnectFailed": "Falha na reconexão",
     "soundSettings": "Controles de som",
-    "pitch": "Tom",
+    "keyTempo": "Tom e andamento",
+    "keyTempoState": "Tom {{key}}, andamento {{tempo}}",
+    "key": "Tom",
     "tempo": "Andamento",
-    "decreasePitch": "Diminuir o tom",
-    "increasePitch": "Aumentar o tom",
-    "resetPitch": "Redefinir o tom",
+    "lowerKey": "Diminuir o tom",
+    "raiseKey": "Aumentar o tom",
+    "resetKey": "Redefinir o tom",
     "decreaseTempo": "Diminuir o andamento",
     "increaseTempo": "Aumentar o andamento",
-    "resetTempo": "Redefinir o andamento",
-    "reset": "Redefinir"
+    "resetTempo": "Redefinir o andamento"
   },
   "progress": {
     "separating": "Separando: {{title}}",

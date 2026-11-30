@@ -86,7 +86,7 @@ Start a song to use **Online Preview**. This source does not offer import, so pl
 
 Open **Sound controls** during playback to adjust the channels supplied with the song. Depending on the track, these can include accompaniment, backing vocals, and one or more lead vocals. Each channel has its own level and mute control. Duet tracks can show singer names on the vocal controls and singer badges in the synchronized lyrics.
 
-Pitch ranges from -6 to +6 semitones. Tempo ranges from 0.50x to 1.50x in 0.05x steps. Both controls work during playback, and synchronized lyrics follow the adjusted song clock. Loading another song resets pitch to 0 and tempo to 1.00x.
+The **Key and tempo** button in the playback bar opens a small panel with both controls. Key ranges from -6 to +6 semitones. Tempo ranges from 0.50x to 1.50x in 0.05x steps. When either one is changed, the button is highlighted and shows the current value. Both controls work during playback, and synchronized lyrics follow the adjusted song clock. Loading another song resets key to 0 and tempo to 1.00x.
 
 ## OpenMusic Series
 

@@ -225,15 +225,16 @@
     "resync": "ซิงค์ใหม่แล้ว −{{delta}} มิลลิวินาที",
     "reconnectFailed": "เชื่อมต่อใหม่ล้มเหลว",
     "soundSettings": "การควบคุมเสียง",
-    "pitch": "คีย์",
+    "keyTempo": "คีย์และจังหวะ",
+    "keyTempoState": "คีย์ {{key}} จังหวะ {{tempo}}",
+    "key": "คีย์",
     "tempo": "จังหวะ",
-    "decreasePitch": "ลดคีย์",
-    "increasePitch": "เพิ่มคีย์",
-    "resetPitch": "รีเซ็ตคีย์",
+    "lowerKey": "ลดคีย์",
+    "raiseKey": "เพิ่มคีย์",
+    "resetKey": "รีเซ็ตคีย์",
     "decreaseTempo": "ลดความเร็วจังหวะ",
     "increaseTempo": "เพิ่มความเร็วจังหวะ",
-    "resetTempo": "รีเซ็ตจังหวะ",
-    "reset": "รีเซ็ต"
+    "resetTempo": "รีเซ็ตจังหวะ"
   },
   "progress": {
     "separating": "กำลังแยกเสียง: {{title}}",

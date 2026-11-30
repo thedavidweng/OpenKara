@@ -225,15 +225,16 @@
     "resync": "Disinkronkan ulang −{{delta}} ms",
     "reconnectFailed": "Gagal menyambung ulang",
     "soundSettings": "Kontrol suara",
-    "pitch": "Nada",
+    "keyTempo": "Nada dan tempo",
+    "keyTempoState": "Nada {{key}}, tempo {{tempo}}",
+    "key": "Nada",
     "tempo": "Tempo",
-    "decreasePitch": "Turunkan nada",
-    "increasePitch": "Naikkan nada",
-    "resetPitch": "Atur ulang nada",
+    "lowerKey": "Turunkan nada",
+    "raiseKey": "Naikkan nada",
+    "resetKey": "Atur ulang nada",
     "decreaseTempo": "Kurangi tempo",
     "increaseTempo": "Tambah tempo",
-    "resetTempo": "Atur ulang tempo",
-    "reset": "Atur ulang"
+    "resetTempo": "Atur ulang tempo"
   },
   "progress": {
     "separating": "Memisahkan: {{title}}",

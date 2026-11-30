@@ -225,15 +225,16 @@
     "resync": "재동기화됨 −{{delta}} ms",
     "reconnectFailed": "다시 연결 실패",
     "soundSettings": "사운드 설정",
-    "pitch": "음높이",
+    "keyTempo": "키와 템포",
+    "keyTempoState": "키 {{key}}, 템포 {{tempo}}",
+    "key": "키",
     "tempo": "템포",
-    "decreasePitch": "음높이 낮추기",
-    "increasePitch": "음높이 높이기",
-    "resetPitch": "음높이 초기화",
+    "lowerKey": "키 낮추기",
+    "raiseKey": "키 높이기",
+    "resetKey": "키 초기화",
     "decreaseTempo": "템포 낮추기",
     "increaseTempo": "템포 높이기",
-    "resetTempo": "템포 초기화",
-    "reset": "초기화"
+    "resetTempo": "템포 초기화"
   },
   "progress": {
     "separating": "분리 중: {{title}}",

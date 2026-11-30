@@ -225,15 +225,16 @@
     "resync": "Opnieuw gesynchroniseerd −{{delta}} ms",
     "reconnectFailed": "Opnieuw verbinden mislukt",
     "soundSettings": "Geluidsinstellingen",
-    "pitch": "Toonhoogte",
+    "keyTempo": "Toonsoort en tempo",
+    "keyTempoState": "Toonsoort {{key}}, tempo {{tempo}}",
+    "key": "Toonsoort",
     "tempo": "Tempo",
-    "decreasePitch": "Toonhoogte verlagen",
-    "increasePitch": "Toonhoogte verhogen",
-    "resetPitch": "Toonhoogte resetten",
+    "lowerKey": "Toonsoort verlagen",
+    "raiseKey": "Toonsoort verhogen",
+    "resetKey": "Toonsoort resetten",
     "decreaseTempo": "Tempo verlagen",
     "increaseTempo": "Tempo verhogen",
-    "resetTempo": "Tempo resetten",
-    "reset": "Resetten"
+    "resetTempo": "Tempo resetten"
   },
   "progress": {
     "separating": "Scheiden: {{title}}",

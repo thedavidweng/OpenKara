@@ -227,15 +227,16 @@
     "resync": "Пересинхронизация −{{delta}} мс",
     "reconnectFailed": "Не удалось переподключиться",
     "soundSettings": "Настройки звука",
-    "pitch": "Тональность",
+    "keyTempo": "Тональность и темп",
+    "keyTempoState": "Тональность {{key}}, темп {{tempo}}",
+    "key": "Тональность",
     "tempo": "Темп",
-    "decreasePitch": "Понизить тональность",
-    "increasePitch": "Повысить тональность",
-    "resetPitch": "Сбросить тональность",
+    "lowerKey": "Понизить тональность",
+    "raiseKey": "Повысить тональность",
+    "resetKey": "Сбросить тональность",
     "decreaseTempo": "Замедлить темп",
     "increaseTempo": "Ускорить темп",
-    "resetTempo": "Сбросить темп",
-    "reset": "Сбросить"
+    "resetTempo": "Сбросить темп"
   },
   "progress": {
     "separating": "Разделение: {{title}}",

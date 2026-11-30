@@ -225,15 +225,16 @@
     "resync": "已重新同步 −{{delta}} 毫秒",
     "reconnectFailed": "重新連線失敗",
     "soundSettings": "聲音控制",
-    "pitch": "音調",
+    "keyTempo": "音調與速度",
+    "keyTempoState": "音調 {{key}}，速度 {{tempo}}",
+    "key": "音調",
     "tempo": "速度",
-    "decreasePitch": "降低音調",
-    "increasePitch": "升高音調",
-    "resetPitch": "重設音調",
+    "lowerKey": "降低音調",
+    "raiseKey": "升高音調",
+    "resetKey": "重設音調",
     "decreaseTempo": "降低速度",
     "increaseTempo": "提高速度",
-    "resetTempo": "重設速度",
-    "reset": "重設"
+    "resetTempo": "重設速度"
   },
   "progress": {
     "separating": "正在分離：{{title}}",

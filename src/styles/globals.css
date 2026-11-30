@@ -627,6 +627,23 @@
     box-shadow: none;
   }
 
+  /* A non-default setting widens the button to show its value. */
+  .playback-bar-action-button[data-modified="true"] {
+    width: auto;
+    flex: 0 0 auto;
+    gap: 6px;
+    padding-inline: 10px;
+    color: var(--color-accent);
+    background-color: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  }
+
+  .playback-bar-action-button[data-modified="true"]:hover:not(:disabled),
+  .playback-bar-action-button[data-modified="true"][data-active="true"] {
+    color: var(--color-accent);
+    background-color: color-mix(in srgb, var(--color-accent) 18%, transparent);
+    box-shadow: none;
+  }
+
   /*
    * Panel-variant stem mute buttons (Drums/Bass/Other, popup
    * Vocals/Accompaniment) — same 44×44 HIG hit target, 14px radius, and

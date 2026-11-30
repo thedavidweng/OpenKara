@@ -363,15 +363,16 @@
     "resync": "Resynced −{{delta}} ms",
     "reconnectFailed": "Reconnect failed",
     "soundSettings": "Sound controls",
-    "pitch": "Pitch",
+    "keyTempo": "Key and tempo",
+    "keyTempoState": "Key {{key}}, tempo {{tempo}}",
+    "key": "Key",
     "tempo": "Tempo",
-    "decreasePitch": "Decrease pitch",
-    "increasePitch": "Increase pitch",
-    "resetPitch": "Reset pitch",
+    "lowerKey": "Lower key",
+    "raiseKey": "Raise key",
+    "resetKey": "Reset key",
     "decreaseTempo": "Decrease tempo",
     "increaseTempo": "Increase tempo",
-    "resetTempo": "Reset tempo",
-    "reset": "Reset"
+    "resetTempo": "Reset tempo"
   },
   "progress": {
     "separating": "Separating: {{title}}",

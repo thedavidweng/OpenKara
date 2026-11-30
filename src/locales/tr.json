@@ -225,15 +225,16 @@
     "resync": "Yeniden eşitlendi −{{delta}} ms",
     "reconnectFailed": "Yeniden bağlanma başarısız",
     "soundSettings": "Ses kontrolleri",
-    "pitch": "Perde",
+    "keyTempo": "Ton ve tempo",
+    "keyTempoState": "Ton {{key}}, tempo {{tempo}}",
+    "key": "Ton",
     "tempo": "Tempo",
-    "decreasePitch": "Perdeyi düşür",
-    "increasePitch": "Perdeyi yükselt",
-    "resetPitch": "Perdeyi sıfırla",
+    "lowerKey": "Tonu düşür",
+    "raiseKey": "Tonu yükselt",
+    "resetKey": "Tonu sıfırla",
     "decreaseTempo": "Tempoyu yavaşlat",
     "increaseTempo": "Tempoyu hızlandır",
-    "resetTempo": "Tempoyu sıfırla",
-    "reset": "Sıfırla"
+    "resetTempo": "Tempoyu sıfırla"
   },
   "progress": {
     "separating": "Ayrılıyor: {{title}}",

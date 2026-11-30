@@ -226,15 +226,16 @@
     "resync": "Risincronizzato −{{delta}} ms",
     "reconnectFailed": "Riconnessione non riuscita",
     "soundSettings": "Controlli audio",
-    "pitch": "Intonazione",
+    "keyTempo": "Tonalità e tempo",
+    "keyTempoState": "Tonalità {{key}}, tempo {{tempo}}",
+    "key": "Tonalità",
     "tempo": "Tempo",
-    "decreasePitch": "Abbassa l'intonazione",
-    "increasePitch": "Alza l'intonazione",
-    "resetPitch": "Reimposta l'intonazione",
+    "lowerKey": "Abbassa la tonalità",
+    "raiseKey": "Alza la tonalità",
+    "resetKey": "Reimposta la tonalità",
     "decreaseTempo": "Riduci il tempo",
     "increaseTempo": "Aumenta il tempo",
-    "resetTempo": "Reimposta il tempo",
-    "reset": "Reimposta"
+    "resetTempo": "Reimposta il tempo"
   },
   "progress": {
     "separating": "Separazione: {{title}}",

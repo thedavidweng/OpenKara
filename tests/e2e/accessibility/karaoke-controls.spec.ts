@@ -269,59 +269,72 @@ test("keyboard journey installs a QR source and reaches karaoke controls through
     testInfo,
     "08-player-stems",
   );
-  const pitch = page.getByRole("group", { name: "Pitch", exact: true });
-  const tempo = page.getByRole("group", { name: "Tempo", exact: true });
-  await activate(
-    page,
-    pitch.getByRole("button", { name: "Decrease pitch", exact: true }),
-  );
-  await expect(pitch).toContainText("-1 st");
-  await activate(
-    page,
-    page.getByRole("button", { name: "Increase pitch", exact: true }),
-  );
-  await expect(pitch).toContainText("0 st");
-  await activate(
-    page,
-    pitch.getByRole("button", { name: "Increase pitch", exact: true }),
-  );
-  await expect(pitch).toContainText("+1 st");
-  await activate(
-    page,
-    pitch.getByRole("button", { name: "Reset pitch", exact: true }),
-  );
-  await expect(pitch).toContainText("0 st");
-  await activate(
-    page,
-    page.getByRole("button", { name: "Decrease tempo", exact: true }),
-  );
-  await expect(tempo).toContainText("0.95x");
-  await activate(
-    page,
-    tempo.getByRole("button", { name: "Increase tempo", exact: true }),
-  );
-  await expect(tempo).toContainText("1.00x");
-  await activate(
-    page,
-    tempo.getByRole("button", { name: "Increase tempo", exact: true }),
-  );
-  await expect(tempo).toContainText("1.05x");
-  await activate(
-    page,
-    page.getByRole("button", { name: "Reset tempo", exact: true }),
-  );
-  await expect(tempo).toContainText("1.00x");
-  await focusEvidence(
-    page,
-    tempo.getByRole("button", { name: "Reset tempo", exact: true }),
-    testInfo,
-    "09-player-pitch-tempo-reset",
-  );
-  await test.step("Player sound controls have zero axe violations in both themes", () =>
+  await test.step("Stem controls have zero axe violations in both themes", () =>
     a11y.axeForThemes());
   await page.keyboard.press("Escape");
   await expect(sound).toBeFocused();
   await expect(sound).toHaveAttribute("aria-expanded", "false");
+  const keyTempo = page.locator('[data-playback-action="key-tempo"]');
+  await expect(keyTempo).toHaveAccessibleName("Key 0 st, tempo 1.00×");
+  await expect(keyTempo).toHaveAttribute("aria-haspopup", "dialog");
+  await activate(page, keyTempo);
+  await expect(keyTempo).toHaveAttribute("aria-expanded", "true");
+  const key = page.getByRole("group", { name: "Key", exact: true });
+  const tempo = page.getByRole("group", { name: "Tempo", exact: true });
+  await expect(
+    key.getByRole("button", { name: "Reset key", exact: true }),
+  ).toBeDisabled();
+  await activate(
+    page,
+    key.getByRole("button", { name: "Lower key", exact: true }),
+  );
+  await expect(key).toContainText("−1 st");
+  await activate(
+    page,
+    page.getByRole("button", { name: "Raise key", exact: true }),
+  );
+  await expect(key).toContainText("0 st");
+  await page.keyboard.press("Space");
+  await expect(key).toContainText("+1 st");
+  await expect(keyTempo).toHaveAccessibleName("Key +1 st, tempo 1.00×");
+  await expect(keyTempo).toHaveText("+1");
+  await expect(keyTempo).toHaveAttribute("data-modified", "true");
+  const resetKey = key.getByRole("button", { name: "Reset key", exact: true });
+  await activate(page, resetKey);
+  await expect(key).toContainText("0 st");
+  // The reset stays focusable once it has nothing left to reset.
+  await expect(resetKey).toBeFocused();
+  await expect(resetKey).toBeDisabled();
+  await activate(
+    page,
+    page.getByRole("button", { name: "Decrease tempo", exact: true }),
+  );
+  await expect(tempo).toContainText("0.95×");
+  await activate(
+    page,
+    tempo.getByRole("button", { name: "Increase tempo", exact: true }),
+  );
+  await expect(tempo).toContainText("1.00×");
+  await page.keyboard.press("Enter");
+  await expect(tempo).toContainText("1.05×");
+  await expect(keyTempo).toHaveText("1.05×");
+  await activate(
+    page,
+    page.getByRole("button", { name: "Reset tempo", exact: true }),
+  );
+  await expect(tempo).toContainText("1.00×");
+  await expect(keyTempo).not.toHaveAttribute("data-modified", "true");
+  await focusEvidence(
+    page,
+    tempo.getByRole("button", { name: "Reset tempo", exact: true }),
+    testInfo,
+    "09-player-key-tempo-reset",
+  );
+  await test.step("Key and tempo controls have zero axe violations in both themes", () =>
+    a11y.axeForThemes());
+  await page.keyboard.press("Escape");
+  await expect(keyTempo).toBeFocused();
+  await expect(keyTempo).toHaveAttribute("aria-expanded", "false");
   const seek = page.getByRole("slider", { name: "Seek", exact: true });
   await tabTo(page, seek);
   await expectVisibleFocus(seek);
@@ -385,19 +398,23 @@ test("pointer controls follow exact channels, bounds, track resets, and source-t
   await expect(
     page.getByRole("button", { name: "Unmute Lead vocal (Alex)", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
+  const keyTempo = page.locator('[data-playback-action="key-tempo"]');
+  await keyTempo.click();
+  await expect(
+    page.getByRole("dialog", { name: "Sound controls" }),
+  ).toBeHidden();
   const pitchUp = page.getByRole("button", {
-    name: "Increase pitch",
+    name: "Raise key",
     exact: true,
   });
   for (let i = 0; i < 6; i++) await pitchUp.click();
   await expect(pitchUp).toBeDisabled();
   for (let i = 0; i < 12; i++)
-    await page
-      .getByRole("button", { name: "Decrease pitch", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Lower key", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "Decrease pitch", exact: true }),
+    page.getByRole("button", { name: "Lower key", exact: true }),
   ).toBeDisabled();
+  await expect(keyTempo).toHaveText("−6");
   for (let i = 0; i < 10; i++)
     await page
       .getByRole("button", { name: "Decrease tempo", exact: true })
@@ -412,11 +429,24 @@ test("pointer controls follow exact channels, bounds, track resets, and source-t
   await expect(
     page.getByRole("button", { name: "Increase tempo", exact: true }),
   ).toBeDisabled();
-  await page.getByRole("button", { name: "Reset pitch", exact: true }).click();
+  await page.getByRole("button", { name: "Reset key", exact: true }).click();
   await page.getByRole("button", { name: "Reset tempo", exact: true }).click();
+  await expect(keyTempo).toHaveText("");
   await page
     .getByRole("button", { name: "Increase tempo", exact: true })
     .click();
+  await page.getByRole("button", { name: "Raise key", exact: true }).click();
+  await expect(keyTempo).toHaveText("+1 · 1.05×");
+  await a11y.disableTransitions();
+  await page.mouse.move(0, 0);
+  for (const theme of ["dark", "light"] as const) {
+    await a11y.setTheme(theme);
+    await page.screenshot({
+      path: testInfo.outputPath(`key-tempo-${theme}.png`),
+    });
+  }
+  await a11y.setTheme("dark");
+  await page.getByRole("button", { name: "Lower key", exact: true }).click();
   await page.keyboard.press("Escape");
   const seek = page.getByRole("slider", { name: "Seek", exact: true });
   await seek.focus();
@@ -543,6 +573,7 @@ test("pointer controls follow exact channels, bounds, track resets, and source-t
   await a11y.setTheme("dark");
   await page.screenshot({ path: testInfo.outputPath("duet-lyrics.png") });
   expect((await tauriMock.getPlaybackSnapshot()).tempo_rate).toBe(1.05);
+  await expect(keyTempo).toHaveText("1.05×");
 
   // The queued second track has only accompaniment and one lead vocal, and a
   // new track resets pitch and tempo.
@@ -555,11 +586,14 @@ test("pointer controls follow exact channels, bounds, track resets, and source-t
   await expect(
     page.getByRole("slider", { name: "Backing vocals" }),
   ).toHaveCount(0);
-  await expect(page.getByRole("group", { name: "Pitch" })).toContainText(
-    "0 st",
-  );
-  await expect(page.getByRole("group", { name: "Tempo" })).toContainText(
-    "1.00x",
-  );
+  await page.mouse.move(0, 0);
+  for (const theme of ["light", "dark"] as const) {
+    await a11y.setTheme(theme);
+    await page.screenshot({
+      path: testInfo.outputPath(`two-stem-controls-${theme}.png`),
+    });
+  }
+  await expect(keyTempo).toHaveAccessibleName("Key 0 st, tempo 1.00×");
+  await expect(keyTempo).toHaveText("");
   expect(errors).toEqual([]);
 });

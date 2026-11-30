@@ -225,15 +225,16 @@
     "resync": "Neu synchronisiert −{{delta}} ms",
     "reconnectFailed": "Wiederverbindung fehlgeschlagen",
     "soundSettings": "Klangregler",
-    "pitch": "Tonhöhe",
+    "keyTempo": "Tonart und Tempo",
+    "keyTempoState": "Tonart {{key}}, Tempo {{tempo}}",
+    "key": "Tonart",
     "tempo": "Tempo",
-    "decreasePitch": "Tonhöhe verringern",
-    "increasePitch": "Tonhöhe erhöhen",
-    "resetPitch": "Tonhöhe zurücksetzen",
+    "lowerKey": "Tonart senken",
+    "raiseKey": "Tonart erhöhen",
+    "resetKey": "Tonart zurücksetzen",
     "decreaseTempo": "Tempo verringern",
     "increaseTempo": "Tempo erhöhen",
-    "resetTempo": "Tempo zurücksetzen",
-    "reset": "Zurücksetzen"
+    "resetTempo": "Tempo zurücksetzen"
   },
   "progress": {
     "separating": "Wird getrennt: {{title}}",

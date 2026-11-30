@@ -225,15 +225,16 @@
     "resync": "−{{delta}} ms 再同期しました",
     "reconnectFailed": "再接続に失敗しました",
     "soundSettings": "サウンド設定",
-    "pitch": "キー",
+    "keyTempo": "キーとテンポ",
+    "keyTempoState": "キー {{key}}、テンポ {{tempo}}",
+    "key": "キー",
     "tempo": "テンポ",
-    "decreasePitch": "キーを下げる",
-    "increasePitch": "キーを上げる",
-    "resetPitch": "キーをリセット",
+    "lowerKey": "キーを下げる",
+    "raiseKey": "キーを上げる",
+    "resetKey": "キーをリセット",
     "decreaseTempo": "テンポを下げる",
     "increaseTempo": "テンポを上げる",
-    "resetTempo": "テンポをリセット",
-    "reset": "リセット"
+    "resetTempo": "テンポをリセット"
   },
   "progress": {
     "separating": "分離中: {{title}}",

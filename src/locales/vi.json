@@ -225,15 +225,16 @@
     "resync": "Đã đồng bộ lại −{{delta}} ms",
     "reconnectFailed": "Kết nối lại thất bại",
     "soundSettings": "Điều khiển âm thanh",
-    "pitch": "Cao độ",
+    "keyTempo": "Tông và nhịp độ",
+    "keyTempoState": "Tông {{key}}, nhịp độ {{tempo}}",
+    "key": "Tông",
     "tempo": "Nhịp độ",
-    "decreasePitch": "Giảm cao độ",
-    "increasePitch": "Tăng cao độ",
-    "resetPitch": "Đặt lại cao độ",
+    "lowerKey": "Giảm tông",
+    "raiseKey": "Tăng tông",
+    "resetKey": "Đặt lại tông",
     "decreaseTempo": "Giảm nhịp độ",
     "increaseTempo": "Tăng nhịp độ",
-    "resetTempo": "Đặt lại nhịp độ",
-    "reset": "Đặt lại"
+    "resetTempo": "Đặt lại nhịp độ"
   },
   "progress": {
     "separating": "Đang tách: {{title}}",
