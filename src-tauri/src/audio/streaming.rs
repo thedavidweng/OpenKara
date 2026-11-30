@@ -133,7 +133,7 @@ impl SeekTarget {
             if id == self.acked_id.load(Ordering::Acquire) {
                 return None;
             }
-            if id % 2 != 0 {
+            if !id.is_multiple_of(2) {
                 std::hint::spin_loop();
                 continue;
             }

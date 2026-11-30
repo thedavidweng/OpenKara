@@ -32,38 +32,61 @@ An open-source desktop karaoke app powered by on-device AI stem separation and s
 
 I love singing karaoke at home, but every existing solution has its own set of problems.
 
-The most mature option is probably [Karafun](https://www.karafun.com/) — a paid service that sidesteps copyright by re-recording famous songs. That's neat, but it comes with issues:
+The most mature option is probably [Karafun](https://www.karafun.com/), a paid service that sidesteps copyright by re-recording famous songs. That's neat, but it comes with issues:
 
 1. Their re-recorded instrumentals inevitably sound a little different from the originals
 2. Their catalog doesn't always include the niche songs I want to sing
 3. I hate subscriptions
 
-Then there's [Apple Music Sing](https://www.apple.com/ca/newsroom/2022/12/apple-introduces-apple-music-sing/), which offers on-device vocal removal for karaoke. Also neat — but Apple Music is yet another subscription, and I hate subscriptions.
+Then there's [Apple Music Sing](https://www.apple.com/ca/newsroom/2022/12/apple-introduces-apple-music-sing/), which offers on-device vocal removal for karaoke. Also neat, but Apple Music is yet another subscription, and I hate subscriptions.
 
-To dodge the subscription trap, you could go the more traditional route — something like [OpenKJ](https://github.com/OpenKJ/OpenKJ) for playing CD+G/media+g files. But CD+G files are niche, hard to find, and have to be purchased separately.
+To dodge the subscription trap, you could go the more traditional route: something like [OpenKJ](https://github.com/OpenKJ/OpenKJ) for playing CD+G/media+g files. But CD+G files are niche, hard to find, and have to be purchased separately.
 
 That pretty much leaves scouring YouTube for karaoke videos of dubious origin and questionable copyright status. Not exactly a unified experience, and the song I want is missing half the time.
 
-So my no-compromise solution was born: OpenKara uses open-source AI to separate the digital music you already own in unencrypted form — whether it's from CD rips, [Bandcamp](https://bandcamp.com/), [Qobuz](https://www.qobuz.com/), iTunes, or your local library's music service. I know there are plenty of people who, like me, prefer to buy once and own forever. OpenKara turns my existing music library into a karaoke library, so I don't have to pay for KTV, and my catalog is shaped by my own taste — not the mainstream.
+So my no-compromise solution was born: OpenKara uses open-source AI to separate the digital music you already own in unencrypted form, whether it's from CD rips, [Bandcamp](https://bandcamp.com/), [Qobuz](https://www.qobuz.com/), iTunes, or your local library's music service. I know there are plenty of people who, like me, prefer to buy once and own forever. OpenKara turns my existing music library into a karaoke library, so I don't have to pay for KTV, and my catalog is shaped by my own taste, not the mainstream.
 
 ## Features
 
-- **Local Audio Import** — Use music you already own. No subscriptions, no repurchases.
-- **AI Stem Separation** — Separate vocals and accompaniment on-device.
-- **Streaming Playback** — Ring-buffer streaming decode with chunked cache, bandwidth-aware proxy mode for slow networks, and automatic retry with exponential backoff.
-- **Remote Repositories** — Connect Google Drive, Dropbox, or WebDAV libraries. Refresh, publish, and reauthorize without losing local state.
-- **Saved Playlists & Singer Rotation** — Create playlists, assign singers with round-robin queue rotation, and filter the queue by singer.
-- **Synced Lyrics** — Load timed lyrics from Online Lyrics Sources, embedded tags, or sidecar `.lrc` files.
-- **Lyrics Romanization** — Automatic romanization for 13 languages including Mandarin, Cantonese, Japanese, Korean, and more. Per-song language override.
-- **CD+G Sidecars** — Render same-name `.cdg` graphics during fullscreen playback when a track includes them.
-- **AirPlay Casting** — Cast karaoke playback to AirPlay-compatible devices with audience streaming.
-- **Portable Library** — Self-contained library directory that works on NAS, USB drives, and across machines.
-- **Cross-Platform** — Available on macOS, Windows, and Linux.
-- **4-Stem Mixer** — Individual volume control for vocals, drums, bass, and other instruments. Collapsible accompaniment slider with per-stem breakdown.
-- **Dual Separation Modes** — Choose between 2-stem (vocals + accompaniment) or 4-stem (vocals + drums + bass + other). Upgrade individual songs from 2-stem to 4-stem on demand.
-- **Efficient Stem Storage** — Separated stems are cached compactly to keep library storage practical.
-- **Resumable Separation** — Per-chunk checkpointing means separation resumes from where it left off if the app is closed mid-process.
-- **Background Completion Alerts** — A native notification when a separation finishes while OpenKara is in the background, so minutes of inference do not need watching.
+- **Local Audio Import**: Use music you already own. No subscriptions, no repurchases.
+- **AI Stem Separation**: Separate vocals and accompaniment on-device.
+- **Streaming Playback**: Ring-buffer streaming decode with chunked cache, bandwidth-aware proxy mode for slow networks, and automatic retry with exponential backoff.
+- **Streaming Sources**: Install sandboxed music sources from the built-in Source Registry.
+- **Multi-Stem Online Preview**: Adjust accompaniment, lead vocals, and backing vocals independently when a source provides separate channels.
+- **Pitch & Tempo Controls**: Transpose playback from -6 to +6 semitones and adjust tempo from 0.50x to 1.50x while lyrics follow the song clock.
+- **Remote Repositories**: Connect Google Drive, Dropbox, or WebDAV libraries. Refresh, publish, and reauthorize without losing local state.
+- **Saved Playlists & Singer Rotation**: Create playlists, assign singers with round-robin queue rotation, and filter the queue by singer.
+- **Synced Lyrics**: Load timed lyrics from Online Lyrics Sources, embedded tags, or sidecar `.lrc` files.
+- **Lyrics Romanization**: Automatic romanization for 13 languages including Mandarin, Cantonese, Japanese, Korean, and more. Per-song language override.
+- **CD+G Sidecars**: Render same-name `.cdg` graphics during fullscreen playback when a track includes them.
+- **AirPlay Casting**: Cast karaoke playback to AirPlay-compatible devices with audience streaming.
+- **Portable Library**: Self-contained library directory that works on NAS, USB drives, and across machines.
+- **Cross-Platform**: Available on macOS, Windows, and Linux.
+- **4-Stem Mixer**: Individual volume control for vocals, drums, bass, and other instruments. Collapsible accompaniment slider with per-stem breakdown.
+- **Dual Separation Modes**: Choose between 2-stem (vocals + accompaniment) or 4-stem (vocals + drums + bass + other). Upgrade individual songs from 2-stem to 4-stem on demand.
+- **Efficient Stem Storage**: Separated stems are cached compactly to keep library storage practical.
+- **Resumable Separation**: Per-chunk checkpointing means separation resumes from where it left off if the app is closed mid-process.
+- **Background Completion Alerts**: A native notification when a separation finishes while OpenKara is in the background, so minutes of inference do not need watching.
+
+## KaraFun Streaming Source
+
+OpenKara 0.21 and later can play the KaraFun catalog through the official `karafun-quickjs` package. You need a desktop build that includes Streaming Sources. Full-length playback also requires an active KaraFun subscription. OpenKara connects to KaraFun directly, so the KaraFun desktop app is not needed.
+
+### Set up and sign in
+
+1. Open **Preferences → Online Sources**. Under **Streaming Sources**, select **Discover**, review the package access, and install **KaraFun**. The official Source Registry is already included.
+2. Open **Installed** and enable KaraFun. New installations start disabled.
+3. Open KaraFun in the catalog and choose **Sign in**. Scan the QR code, then approve the connection in a browser where you are signed in to KaraFun. OpenKara restores the session after a restart.
+
+### Browse and sing
+
+Search the KaraFun catalog, or browse **Liked songs** and **Playlists**. The playlist view includes your KaraFun setlists and curated streaming playlists. Browsing is read-only and does not change those collections.
+
+Start a song to use **Online Preview**. This source does not offer import, so playback creates no library song or playlist and keeps no permanent copy. Temporary preview files are removed when playback ends or source work stops. Songs without full playback rights are refused, including tracks for which KaraFun provides only a trial clip.
+
+Open **Sound controls** during playback to adjust the channels supplied with the song. Depending on the track, these can include accompaniment, backing vocals, and one or more lead vocals. Each channel has its own level and mute control. Duet tracks can show singer names on the vocal controls and singer badges in the synchronized lyrics.
+
+Pitch ranges from -6 to +6 semitones. Tempo ranges from 0.50x to 1.50x in 0.05x steps. Both controls work during playback, and synchronized lyrics follow the adjusted song clock. Loading another song resets pitch to 0 and tempo to 1.00x.
 
 ## OpenMusic Series
 
@@ -164,12 +187,12 @@ user.
 
 OpenKara uses custom ONNX builds of [Demucs](https://github.com/adefossez/demucs) models for stem separation. Models are maintained in a separate repository:
 
-**[openkara-models](https://github.com/thedavidweng/openkara-models)** — Reproducible ONNX model conversion pipeline
+**[openkara-models](https://github.com/thedavidweng/openkara-models)**: Reproducible ONNX model conversion pipeline
 
-| Model         | Description                                | Input                           | Output                              | Format          |
-| ------------- | ------------------------------------------ | ------------------------------- | ----------------------------------- | --------------- |
-| `htdemucs`    | Standard — Hybrid Transformer Demucs       | Stereo audio at 44.1 kHz (7.8s) | 4 stems: drums, bass, other, vocals | ONNX (opset 17) |
-| `htdemucs_ft` | High Quality — Fine-tuned 4-model ensemble | Stereo audio at 44.1 kHz (7.8s) | 4 stems: drums, bass, other, vocals | ONNX (opset 17) |
+| Model         | Description                               | Input                           | Output                              | Format          |
+| ------------- | ----------------------------------------- | ------------------------------- | ----------------------------------- | --------------- |
+| `htdemucs`    | Standard: Hybrid Transformer Demucs       | Stereo audio at 44.1 kHz (7.8s) | 4 stems: drums, bass, other, vocals | ONNX (opset 17) |
+| `htdemucs_ft` | High Quality: Fine-tuned 4-model ensemble | Stereo audio at 44.1 kHz (7.8s) | 4 stems: drums, bass, other, vocals | ONNX (opset 17) |
 
 On first launch, OpenKara automatically downloads the standard `openkara-models` asset pinned by the app's embedded catalog snapshot (currently generation 9) into the app data directory. Settings offers an update check that installs newer catalog generations without waiting for an app release. The current standard model is ~199.8 MiB on disk, and the optional high quality model is ~800.1 MiB. Both assets are ONNX Runtime-optimized and carry metadata used for cache invalidation. See the [openkara-models README](https://github.com/thedavidweng/openkara-models#readme) for details on the conversion pipeline. For local development and deterministic tests, run `./scripts/setup.sh` to populate `src-tauri/models/`.
 
@@ -264,19 +287,19 @@ MyKaraokeLibrary/
         └── other.ogg           # 4-stem mode
 ```
 
-All paths in the database are relative — including CD+G sidecars and MP3+G ZIP assets — so the whole library can be moved to a NAS, USB drive, or network share and opened by any OpenKara instance on any OS. Per-machine configuration (library location) is stored separately in the app data directory.
+All paths in the database are relative, including CD+G sidecars and MP3+G ZIP assets, so the whole library can be moved to a NAS, USB drive, or network share and opened by any OpenKara instance on any OS. Per-machine configuration (library location) is stored separately in the app data directory.
 
 ## Reporting a Bug
 
 OpenKara writes a rolling log file (info level by default, errors always) so a
-problem can be diagnosed after the fact — even when the app was double-clicked
+problem can be diagnosed after the fact, even when the app was double-clicked
 and had no terminal attached. Logs rotate daily and the last 7 days are kept.
 
 When filing an issue, please include your **debug info** and, if relevant,
 attach the **log file**:
 
 1. Open **Settings → About** and click **Copy debug info**. Paste the result
-   into your report — it lists the app version, build SHA, OS/architecture,
+   into your report. It lists the app version, build SHA, OS/architecture,
    catalog generation, model and runtime status, execution provider, and the
    log-file path. (On macOS the same export is also available from
    **Help → Copy Debug Info**.)
@@ -296,8 +319,8 @@ filter such as `OPENKARA_LOG=openkara_lib=trace,warn`).
 
 ## Roadmap
 
-- **[Changelog](./CHANGELOG.md)** — Completed changes by version
-- **[GitHub Project](https://github.com/users/thedavidweng/projects/2/views/1)** — Future work and prioritization
+- **[Changelog](./CHANGELOG.md)**: Completed changes by version
+- **[GitHub Project](https://github.com/users/thedavidweng/projects/2/views/1)**: Future work and prioritization
 
 ---
 
@@ -338,15 +361,15 @@ pnpm tauri build             # production build with platform-specific bundle
 
 ### CI/CD
 
-- Pushes to `main` trigger the CI workflow ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)) — lint, build, and test on macOS, Windows, and Linux.
-- Pushing a version tag (e.g. `v0.9.0`) triggers the release workflow ([`.github/workflows/release.yml`](./.github/workflows/release.yml)) — builds and attaches binaries to a GitHub Release.
+- Pushes to `main` trigger the CI workflow ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)): lint, build, and test on macOS, Windows, and Linux.
+- Pushing a version tag (e.g. `v0.9.0`) triggers the release workflow ([`.github/workflows/release.yml`](./.github/workflows/release.yml)): builds and attaches binaries to a GitHub Release.
 
 ## Documentation
 
-- [Changelog](./CHANGELOG.md) — Shipped changes and version notes
-- [IPC Contracts](./docs/references/contracts/) — Stable backend-facing interfaces
-- [Product Specs](./docs/references/product/) — User-facing behavior specs
-- [Product Standards](./docs/references/product-standards.md) — Change-specific quality constraints
+- [Changelog](./CHANGELOG.md): Shipped changes and version notes
+- [IPC Contracts](./docs/references/contracts/): Stable backend-facing interfaces
+- [Product Specs](./docs/references/product/): User-facing behavior specs
+- [Product Standards](./docs/references/product-standards.md): Change-specific quality constraints
 
 ## Contributing
 
@@ -359,19 +382,19 @@ Contributions are welcome! Please open an issue before starting major changes so
 
 ## Acknowledgments
 
-- [Demucs](https://github.com/adefossez/demucs) — AI stem separation model by Meta Research
-- [openkara-models](https://github.com/thedavidweng/openkara-models) — ONNX model conversion pipeline for OpenKara
-- [demucs.onnx](https://github.com/sevagh/demucs.onnx) — Reference for STFT/ISTFT to real-valued ONNX conversion
-- [LRCLIB](https://lrclib.net) — Open synced lyrics API
-- [monochrome](https://github.com/monochrome-music/monochrome) — Lyrics sync and LRCLIB integration reference
-- [amll-ttml-db](https://github.com/amll-dev/amll-ttml-db) — Community-maintained word-by-word lyrics database (CC0)
-- [AMLL (Apple Music-like Lyrics)](https://github.com/amll-dev/applemusic-like-lyrics) — Lyrics rendering techniques (karaoke fill, spring physics, glow effects)
-- [YesPlayMusic](https://github.com/qier222/YesPlayMusic) — NetEase Cloud Music sign-in, cookie session, and China Client Address
-- [Kaset](https://github.com/sozercan/kaset) — Public YouTube watch-page WebView playback without guest `/player` stream URLs
+- [Demucs](https://github.com/adefossez/demucs): AI stem separation model by Meta Research
+- [openkara-models](https://github.com/thedavidweng/openkara-models): ONNX model conversion pipeline for OpenKara
+- [demucs.onnx](https://github.com/sevagh/demucs.onnx): Reference for STFT/ISTFT to real-valued ONNX conversion
+- [LRCLIB](https://lrclib.net): Open synced lyrics API
+- [monochrome](https://github.com/monochrome-music/monochrome): Lyrics sync and LRCLIB integration reference
+- [amll-ttml-db](https://github.com/amll-dev/amll-ttml-db): Community-maintained word-by-word lyrics database (CC0)
+- [AMLL (Apple Music-like Lyrics)](https://github.com/amll-dev/applemusic-like-lyrics): Lyrics rendering techniques (karaoke fill, spring physics, glow effects)
+- [YesPlayMusic](https://github.com/qier222/YesPlayMusic): NetEase Cloud Music sign-in, cookie session, and China Client Address
+- [Kaset](https://github.com/sozercan/kaset): Public YouTube watch-page WebView playback without guest `/player` stream URLs
 
 ## License
 
-[GNU AGPL v3.0 only](./LICENSE) — Copyright (c) 2025 David Weng
+[GNU AGPL v3.0 only](./LICENSE): Copyright (c) 2025 David Weng
 
 See [LICENSING.md](LICENSING.md) for historical and third-party licenses.
 External contributions require [CLA version 1.0](CLA.md), signed by replying
