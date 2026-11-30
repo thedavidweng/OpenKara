@@ -3,6 +3,45 @@ use super::*;
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
+#[tokio::test]
+#[ignore = "requires OPENKARA_TEST_SOURCE_MANIFEST and OPENKARA_TEST_SOURCE_ENTRY"]
+async fn external_source_bundle_contract_runs_in_sandbox() {
+    let manifest_path = std::env::var("OPENKARA_TEST_SOURCE_MANIFEST").unwrap();
+    let entry_path = std::env::var("OPENKARA_TEST_SOURCE_ENTRY").unwrap();
+    let manifest: SourceManifest =
+        serde_json::from_slice(&std::fs::read(manifest_path).unwrap()).unwrap();
+    let source = std::fs::read_to_string(entry_path).unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let mut registry = RegistryFixture::new("org.openkara").await;
+    registry
+        .publish_sources(&[(manifest.clone(), source)])
+        .await;
+    let mut config = HostConfig::fixture(root.path().to_path_buf(), "99.0.0".into());
+    config.describe_timeout = Duration::from_secs(10);
+    let host = SourceHost::new(config).await.unwrap();
+    host.add_registry(&registry.url()).await.unwrap();
+    host.install_package(
+        registry.registry_id(),
+        &manifest.package_id,
+        None,
+        false,
+        false,
+    )
+    .await
+    .unwrap();
+    host.set_enabled(&manifest.source_id, true, false)
+        .await
+        .unwrap();
+    let description = host
+        .request(&manifest.source_id, "describe", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(description["contract_passed"], true);
+    host.set_enabled(&manifest.source_id, false, false)
+        .await
+        .unwrap();
+}
+
 const SOURCE: &str = r#"
 let calls = 0;
 const identity = {
