@@ -27,7 +27,7 @@ const MEDIA_URL: &str = "https://media.openkara.test/preview.mux";
 const OGG: &[u8] = include_bytes!("../../../tests/fixtures/audio/fixture.ogg");
 
 fn mux_fixture() -> (Vec<u8>, ResolvedMultitrack) {
-    let mut body = vec![0x01, 0xCE, 0xD7, 0x0E];
+    let mut body = vec![0x01, 0xCE, 0xD7, 2];
     for id in [2, 3] {
         body.push(id);
         body.extend((OGG.len() as u32).to_be_bytes());

@@ -422,13 +422,22 @@ impl PlaybackController {
         self.bump_transport_generation();
         self.invalidate_dsp();
         self.abort_active_crossfade();
-        self.fade = FadeState::FadingAfterSeek {
-            start: Instant::now(),
+        // Stop is pause then seek(0); a seek inside the pause fade must not resume.
+        let pausing = matches!(self.fade, FadeState::FadingOut { .. });
+        self.fade = if pausing {
+            FadeState::None
+        } else {
+            FadeState::FadingAfterSeek {
+                start: Instant::now(),
+            }
         };
         let track = self
             .current_track
             .as_mut()
             .expect("track existence checked before generation bump");
+        if pausing {
+            track.is_playing = false;
+        }
         // A streamed duration is an estimate that rendering can outrun.
         let bound_ms = track.duration_ms().max(track.position_ms());
         let clamped_ms = if bound_ms == 0 {
@@ -1145,7 +1154,7 @@ impl PlaybackController {
             FadeState::FadingOut { start } => {
                 let elapsed = start.elapsed();
                 if elapsed >= FADE_DURATION {
-                    self.fade = FadeState::None;
+                    self.finalize_fade_if_complete();
                     Some(0.0)
                 } else {
                     Some(1.0 - elapsed.as_secs_f32() / FADE_DURATION.as_secs_f32())
@@ -1274,7 +1283,7 @@ pub fn playback_position_event(snapshot: &PlaybackStateSnapshot) -> PlaybackPosi
 #[cfg(test)]
 mod tests {
     use super::{
-        playback_position_event, PlaybackStateSnapshot, StemVolumes,
+        playback_position_event, PlaybackStateSnapshot, StemVolumes, FADE_DURATION,
         PLAYBACK_POSITION_POLL_INTERVAL_MS,
     };
 
@@ -1614,6 +1623,38 @@ mod tests {
         let snap = controller.snapshot();
         assert_eq!(snap.state, "playing");
         assert!(snap.is_playing);
+    }
+
+    #[test]
+    fn pause_survives_fade_completion_and_an_immediate_seek() {
+        use super::DecodedAudio;
+        use super::FadeState;
+
+        let decoded = || DecodedAudio {
+            sample_rate_hz: 44_100,
+            channels: 2,
+            duration_ms: 5_000,
+            samples: vec![0.0; 44_100 * 2 * 5],
+        };
+        let mut faded = super::PlaybackController::default();
+        faded.start_track("song-a".to_owned(), decoded(), 0);
+        faded.play(0).unwrap();
+        faded.pause(0).unwrap();
+        faded.fade = FadeState::FadingOut {
+            start: std::time::Instant::now() - FADE_DURATION,
+        };
+        assert_eq!(faded.take_fade_gain(), Some(0.0));
+        assert!(!faded.current_track_is_playing());
+        assert!(!faded.snapshot().is_playing);
+
+        let mut stopped = super::PlaybackController::default();
+        stopped.start_track("song-a".to_owned(), decoded(), 0);
+        stopped.play(0).unwrap();
+        stopped.pause(0).unwrap();
+        let snapshot = stopped.seek(0, 0).unwrap();
+        assert!(!snapshot.is_playing);
+        assert!(!stopped.current_track_is_playing());
+        assert!(matches!(stopped.fade, FadeState::None));
     }
 
     #[test]

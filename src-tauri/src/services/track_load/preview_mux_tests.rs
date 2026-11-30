@@ -22,7 +22,7 @@ use symphonia::core::{
 use tempfile::TempDir;
 
 const OGG: &[u8] = include_bytes!("../../../tests/fixtures/audio/fixture.ogg");
-const MAGIC: [u8; 4] = [0x01, 0xCE, 0xD7, 0x0E];
+const MAGIC: [u8; 3] = [0x01, 0xCE, 0xD7];
 
 fn spec(entry_id: u8, size: usize) -> PreviewStemSpec {
     PreviewStemSpec {
@@ -42,6 +42,7 @@ fn always() -> Alive {
 
 fn directory(entries: &[(u8, u32)]) -> Vec<u8> {
     let mut bytes = MAGIC.to_vec();
+    bytes.push(entries.len() as u8);
     for (id, total) in entries {
         bytes.push(*id);
         bytes.extend(total.to_be_bytes());
@@ -132,23 +133,34 @@ fn contract_helper_checks_exact_stem_payloads() {
 }
 
 #[test]
-fn directory_ends_before_first_repeated_id() {
-    let mut bytes = directory(&[(2, 3)]);
-    bytes.extend(chunk(2, 0, b"abc"));
-    let root = TempDir::new().unwrap();
-    let session = session(&root, &[spec(2, 3)], always());
-    let mut demuxer = MuxDemuxer::new(Arc::clone(&session)).unwrap();
-    demuxer.push(&bytes).unwrap();
-    demuxer.finish().unwrap();
-    let (_, source) = session.sources().unwrap().remove(0);
-    assert_eq!(read_all(source), b"abc");
+fn header_count_sets_directory_length_for_any_entry_count() {
+    for count in [1u8, 12, 14] {
+        let entries: Vec<(u8, u32)> = (0..count).map(|i| (i + 2, 3)).collect();
+        let mut bytes = directory(&entries);
+        for (id, _) in &entries {
+            bytes.extend(chunk(*id, 0, b"abc"));
+        }
+        let root = TempDir::new().unwrap();
+        let session = session(&root, &[spec(2, 3)], always());
+        let mut demuxer = MuxDemuxer::new(Arc::clone(&session)).unwrap();
+        demuxer.push(&bytes).unwrap();
+        demuxer.finish().unwrap();
+        let (_, source) = session.sources().unwrap().remove(0);
+        assert_eq!(read_all(source), b"abc", "count {count}");
+    }
 }
 
 #[test]
-fn rejects_invalid_magic() {
+fn rejects_invalid_magic_zero_count_and_duplicate_entries() {
     let mut bytes = container();
     bytes[0] ^= 1;
     assert!(feed_error(&bytes, &two_specs()).contains("magic"));
+    let mut empty = container();
+    empty[3] = 0;
+    assert!(feed_error(&empty, &two_specs()).contains("magic"));
+    let mut duplicate = directory(&[(2, 3), (2, 3)]);
+    duplicate.extend(chunk(2, 0, b"abc"));
+    assert!(feed_error(&duplicate, &[spec(2, 3)]).contains("duplicate"));
 }
 
 #[test]

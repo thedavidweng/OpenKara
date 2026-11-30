@@ -15,7 +15,7 @@ use std::{
 use symphonia::core::io::MediaSource;
 
 const OGG: &[u8] = include_bytes!("../../../tests/fixtures/audio/fixture.ogg");
-const MAGIC: [u8; 4] = [0x01, 0xCE, 0xD7, 0x0E];
+const MAGIC: [u8; 4] = [0x01, 0xCE, 0xD7, 2];
 
 #[test]
 fn session_creation_preserves_concurrent_owners_and_ignores_stale_requests() {

@@ -17,7 +17,9 @@ use std::{
 };
 use symphonia::core::io::MediaSource;
 
-const MAGIC: [u8; 4] = [0x01, 0xCE, 0xD7, 0x0E];
+/// The fourth header byte is the directory entry count.
+const MAGIC: [u8; 3] = [0x01, 0xCE, 0xD7];
+const HEADER: usize = MAGIC.len() + 1;
 const DIRECTORY_ENTRY: usize = 5;
 const CHUNK_HEADER: usize = 9;
 /// Longest a blocked reader sleeps before re-checking cancellation.
@@ -262,6 +264,7 @@ pub(super) struct MuxDemuxer {
     phase: Phase,
     buf: Vec<u8>,
     entries: Vec<Entry>,
+    directory_len: usize,
     failed: Option<String>,
 }
 
@@ -280,6 +283,7 @@ impl MuxDemuxer {
             phase: Phase::Magic,
             buf: Vec::new(),
             entries: Vec::new(),
+            directory_len: 0,
             failed: None,
         })
     }
@@ -336,27 +340,26 @@ impl MuxDemuxer {
         loop {
             match self.phase {
                 Phase::Magic => {
-                    if !self.fill(&mut data, MAGIC.len()) {
+                    if !self.fill(&mut data, HEADER) {
                         return Ok(());
                     }
-                    if self.buf != MAGIC {
+                    if self.buf[..MAGIC.len()] != MAGIC || self.buf[MAGIC.len()] == 0 {
                         return Err("invalid kit_mux magic".into());
                     }
+                    self.directory_len = usize::from(self.buf[MAGIC.len()]);
                     self.buf.clear();
                     self.phase = Phase::Directory;
                 }
                 Phase::Directory => {
-                    if self.buf.is_empty() {
-                        let Some(&id) = data.first() else {
-                            return Ok(());
-                        };
-                        if self.entry_index(id).is_some() {
-                            self.end_directory()?;
-                            continue;
-                        }
+                    if self.entries.len() == self.directory_len {
+                        self.end_directory()?;
+                        continue;
                     }
                     if !self.fill(&mut data, DIRECTORY_ENTRY) {
                         return Ok(());
+                    }
+                    if self.entry_index(self.buf[0]).is_some() {
+                        return Err("duplicate directory entry".into());
                     }
                     let total =
                         u32::from_be_bytes([self.buf[1], self.buf[2], self.buf[3], self.buf[4]]);

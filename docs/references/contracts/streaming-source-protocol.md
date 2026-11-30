@@ -358,10 +358,11 @@ An invalid multitrack descriptor returns the typed error `invalid_resource`.
 A multitrack result for import returns `unsupported_operation`. Neither
 result creates a file or a library row.
 
-The `kit_mux_v1` byte stream starts with magic `01 CE D7 0E`. A directory
-follows. Each directory entry has `entry_id: u8` and `total_size: u32_be`.
-The first repeated entry id ends the directory. That byte starts the first
-chunk header, not another directory entry. Each chunk has a 9-byte header:
+The `kit_mux_v1` byte stream starts with magic `01 CE D7` and one
+`entry_count: u8` byte. The count is 1 or more. A directory of
+`entry_count` entries follows. Each directory entry has `entry_id: u8` and
+`total_size: u32_be`. Entry ids in the directory are unique. The first
+chunk header follows the last directory entry. Each chunk has a 9-byte header:
 `entry_id: u8`, `chunk_len: u32_be`, and `file_offset: u32_be`. Its payload
 has `chunk_len` bytes. The payload belongs at `file_offset` in that entry.
 All integers use unsigned big-endian form. The source selects the audio
