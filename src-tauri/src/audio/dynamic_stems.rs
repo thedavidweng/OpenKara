@@ -310,15 +310,15 @@ mod tests {
             fill(producer, FULL);
         }
         controller.seek(10_000, 0).unwrap();
-        for index in 0..3 {
+        for (index, producer) in producers.iter_mut().enumerate() {
             // One producer completes its seek while the others still hold old audio.
-            producers[index].signal_flush();
+            producer.signal_flush();
             assert_eq!(render(&mut controller), 0);
-            producers[index].seek_target().store(
+            producer.seek_target().store(
                 crate::audio::streaming::SeekTarget::NONE,
                 std::sync::atomic::Ordering::Release,
             );
-            fill(&mut producers[index], FULL);
+            fill(producer, FULL);
             if index < 2 {
                 let before = available(&mut controller);
                 assert_eq!(render(&mut controller), 0);

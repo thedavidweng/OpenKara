@@ -215,6 +215,8 @@ test("pointer controls follow exact channels, bounds, track resets, and source-t
   a11y,
   tauriMock,
 }, testInfo) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const preferences = page.getByRole("dialog", { name: "Preferences" });
@@ -303,6 +305,20 @@ test("pointer controls follow exact channels, bounds, track resets, and source-t
     )
     .toBeGreaterThanOrEqual(10000);
   await page.getByRole("button", { name: /^All Tracks/ }).click();
+  await tauriMock.setPlaybackSnapshot({
+    is_playing: false,
+    state: "paused",
+    position_ms: 12000,
+  });
+  await page.getByTestId("lyrics-scroll-viewport").hover();
+  await page
+    .getByRole("button", { name: "Romanized lyrics", exact: true })
+    .click();
+  const centerToggle = page.getByRole("button", {
+    name: "Switch to left-aligned lyrics",
+    exact: true,
+  });
+  if (await centerToggle.isVisible()) await centerToggle.click();
   await expect(page.locator('[data-singer-slot="Singer1"]').first()).toHaveText(
     "Alex",
   );
@@ -320,8 +336,61 @@ test("pointer controls follow exact channels, bounds, track resets, and source-t
   await expect(
     page.locator('[data-lyrics-line-index="0"] [data-karaoke-fill="true"]'),
   ).toHaveCount(0);
+  const activeLine = page.locator('[data-lyrics-line-index="1"]');
+  await expect(activeLine.locator("[data-singer-slot]")).toHaveText("Sam");
+  await expect(activeLine.locator("[data-lyrics-bg]")).toBeVisible();
+  await expect(activeLine.locator("[data-lyrics-bg]")).toHaveText("(harmony)");
+  await expect(activeLine.locator("[data-lyrics-roman]")).toHaveText(
+    "hakkiri kotaete",
+  );
+  await expect(activeLine.locator("[data-lyrics-roman]")).toBeVisible();
+  await expect
+    .poll(() =>
+      activeLine
+        .locator("[data-karaoke-fill]")
+        .first()
+        .evaluate((el) => {
+          const style = getComputedStyle(el);
+          return style.maskImage !== "none" && style.maskPosition !== "0% 0%";
+        }),
+    )
+    .toBe(true);
+  const layout = await activeLine.evaluate((el) => {
+    const main = el.querySelector<HTMLElement>("[data-karaoke-line]")!;
+    const roman = el.querySelector<HTMLElement>("[data-lyrics-roman]")!;
+    const badge = el.querySelector<HTMLElement>("[data-singer-slot]")!;
+    function baseline(container: HTMLElement) {
+      const marker = document.createElement("span");
+      marker.style.cssText =
+        "display:inline-block;width:0;height:0;vertical-align:baseline";
+      container.prepend(marker);
+      const y = marker.getBoundingClientRect().y;
+      marker.remove();
+      return y;
+    }
+    return {
+      mainBaseline: baseline(main),
+      romanBaseline: baseline(roman),
+      badgeBottom: badge.getBoundingClientRect().bottom,
+      mainTop: main.getBoundingClientRect().top,
+      romanTop: roman.getBoundingClientRect().top,
+      mainRight: main.getBoundingClientRect().right,
+      romanLeft: roman.getBoundingClientRect().left,
+      badgeColumn: getComputedStyle(badge).gridColumn,
+    };
+  });
+  expect(Math.abs(layout.mainBaseline - layout.romanBaseline)).toBeLessThan(1);
+  expect(layout.badgeBottom).toBeLessThan(layout.mainTop);
+  expect(layout.badgeBottom).toBeLessThan(layout.romanTop);
+  expect(layout.romanLeft).toBeGreaterThan(layout.mainRight);
+  expect(layout.badgeColumn).toBe("1 / -1");
+  await testInfo.attach("duet-baseline-layout", {
+    body: JSON.stringify(layout),
+    contentType: "application/json",
+  });
   // Scope to the lyrics this flow changes. Dimmed past and future lines use
   // existing product color tokens; badges and the active line must pass.
+  await a11y.disableTransitions();
   for (const theme of ["dark", "light"] as const) {
     await a11y.setTheme(theme);
     const results = await new AxeBuilder({ page })
@@ -335,6 +404,17 @@ test("pointer controls follow exact channels, bounds, track resets, and source-t
         ["serious", "critical"].includes(v.impact ?? ""),
       ),
     ).toEqual([]);
+    await testInfo.attach(`duet-axe-${theme}`, {
+      body: JSON.stringify({
+        theme,
+        violations: results.violations,
+        passes: results.passes.length,
+      }),
+      contentType: "application/json",
+    });
+    await page.screenshot({
+      path: testInfo.outputPath(`duet-lyrics-${theme}.png`),
+    });
   }
   await a11y.setTheme("dark");
   await page.screenshot({ path: testInfo.outputPath("duet-lyrics.png") });
@@ -357,4 +437,5 @@ test("pointer controls follow exact channels, bounds, track resets, and source-t
   await expect(page.getByRole("group", { name: "Tempo" })).toContainText(
     "1.00x",
   );
+  expect(errors).toEqual([]);
 });

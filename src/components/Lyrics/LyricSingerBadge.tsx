@@ -26,6 +26,10 @@ function hasMultipleAgents(lines: readonly LyricLine[]): boolean {
   if (cached !== undefined) return cached;
   const ids = new Set<string>();
   for (const { agent } of lines) {
+    if (agent?.slot === "Group") {
+      multiAgentCache.set(lines, true);
+      return true;
+    }
     if (agent) ids.add(agent.id);
   }
   const result = ids.size > 1;
@@ -33,7 +37,13 @@ function hasMultipleAgents(lines: readonly LyricLine[]): boolean {
   return result;
 }
 
-export function LyricSingerBadge({ line }: { line: LyricLine }) {
+export function LyricSingerBadge({
+  line,
+  className = "",
+}: {
+  line: LyricLine;
+  className?: string;
+}) {
   const { t } = useTranslation();
   const isDuet = useLyricsStore((store) => hasMultipleAgents(store.lines));
   const agent = line.agent;
@@ -43,7 +53,7 @@ export function LyricSingerBadge({ line }: { line: LyricLine }) {
   return (
     <span
       data-singer-slot={agent.slot}
-      className={`inline-flex w-fit items-center rounded-full border px-2 py-0.5 font-sans text-xs font-semibold leading-none ${SLOT_STYLE[agent.slot]}`}
+      className={`inline-flex w-fit items-center rounded-full border px-2 py-0.5 font-sans text-xs font-semibold leading-none ${SLOT_STYLE[agent.slot]} ${className}`}
     >
       {name || t(SLOT_FALLBACK_KEY[agent.slot])}
     </span>

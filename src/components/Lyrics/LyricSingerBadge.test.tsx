@@ -32,10 +32,13 @@ const both: Agent = { id: "v1v2", label: null, slot: "Group" };
 const other: Agent = { id: "v3", label: null, slot: "Other" };
 
 function render(target: LyricLine, all: LyricLine[]) {
-  useLyricsStore.setState({ lines: all });
+  act(() => useLyricsStore.setState({ lines: all }));
   const host = document.createElement("div");
-  act(() => createRoot(host).render(<LyricSingerBadge line={target} />));
-  return host.innerHTML;
+  const root = createRoot(host);
+  act(() => root.render(<LyricSingerBadge line={target} />));
+  const markup = host.innerHTML;
+  act(() => root.unmount());
+  return markup;
 }
 
 describe("LyricSingerBadge", () => {
@@ -54,6 +57,11 @@ describe("LyricSingerBadge", () => {
   test("renders nothing without an agent", () => {
     const plain = line(null);
     expect(render(plain, [plain, line(v1), line(v2)])).toBe("");
+  });
+
+  test("shows localized Both for an unlabeled group-only duet", () => {
+    const group = line({ ...both, id: "v1 v2" });
+    expect(render(group, [group, line(group.agent!)])).toContain("lyrics.both");
   });
 
   test("falls back to localized slot text on a duet", () => {

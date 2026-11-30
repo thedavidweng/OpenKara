@@ -772,22 +772,29 @@ export function createTauriMock(data: any): TauriMockResult {
         source: "online",
         lines: ["Alex", "Sam", null].map((name, index) => ({
           time_ms: index * 10000,
-          text: ["Sing together", "Answer clearly", "Both voices"][index],
+          text: ["一緒に歌おう", "はっきり答えて", "二人の声"][index],
+          roman: ["issho ni utaou", "hakkiri kotaete", "futari no koe"][index],
           words: [
             {
-              text: ["Sing", "Answer", "Both"][index],
+              text: ["一緒に", "はっきり", "二人の"][index],
               time_ms: index * 10000,
               end_ms: index * 10000 + 5000,
-              roman: null,
+              roman: ["issho ni", "hakkiri", "futari no"][index],
             },
             {
-              text: ["together", "clearly", "voices"][index],
+              text: ["歌おう", "答えて", "声"][index],
               time_ms: index * 10000 + 5000,
               end_ms: index * 10000 + 10000,
-              roman: null,
+              roman: ["utaou", "kotaete", "koe"][index],
             },
           ],
-          bg_words: null,
+          bg_words: [
+            {
+              text: "(harmony)",
+              time_ms: index * 10000 + 1000,
+              end_ms: index * 10000 + 9000,
+            },
+          ],
           agent: {
             id: `voice${index}`,
             label: name,
