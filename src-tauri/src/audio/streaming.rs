@@ -2,6 +2,7 @@ use ringbuf::traits::{Consumer, Observer, Producer, Split};
 use ringbuf::HeapRb;
 use std::collections::VecDeque;
 use std::fs::File;
+use std::io::{Seek, SeekFrom};
 use std::path::Path;
 use std::sync::{
     atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering},
@@ -15,7 +16,7 @@ use symphonia::core::{
     formats::{probe::Hint, FormatOptions, FormatReader, TrackType},
     io::MediaSourceStream,
     meta::MetadataOptions,
-    units::Timestamp,
+    units::{Time, Timestamp},
 };
 
 use super::decode::DecodeError;
@@ -115,10 +116,6 @@ impl std::fmt::Debug for SeekTarget {
 
 const BUFFER_SECONDS: u32 = 2;
 
-const LOW_WATER_SAMPLES: usize = 4_410; // ~100ms at 44.1 kHz
-
-const HIGH_WATER_SAMPLES: usize = 88_200; // ~2s at 44.1 kHz (== BUFFER_SECONDS)
-
 pub fn ring_capacity(sample_rate: u32, channels: usize) -> usize {
     BUFFER_SECONDS as usize * sample_rate as usize * channels
 }
@@ -133,6 +130,8 @@ pub struct AudioConsumer {
     seek_target: Arc<SeekTarget>,
     flush_scratch: Vec<f32>,
     flush_done: Arc<AtomicBool>,
+    low_water_samples: usize,
+    high_water_samples: usize,
 }
 
 impl std::fmt::Debug for AudioConsumer {
@@ -165,11 +164,16 @@ impl AudioConsumer {
     }
 
     pub fn is_below_low_water(&self) -> bool {
-        !self.is_eof() && self.available_samples() < LOW_WATER_SAMPLES
+        self.seek_pending() || (!self.is_eof() && self.available_samples() < self.low_water_samples)
     }
 
     pub fn is_above_high_water(&self) -> bool {
-        self.is_eof() || self.available_samples() >= HIGH_WATER_SAMPLES
+        !self.seek_pending()
+            && (self.is_eof() || self.available_samples() >= self.high_water_samples)
+    }
+
+    fn seek_pending(&self) -> bool {
+        self.seek_target.load(Ordering::Acquire) != SeekTarget::NONE || self.needs_flush()
     }
 
     pub fn is_eof(&self) -> bool {
@@ -184,11 +188,11 @@ impl AudioConsumer {
     }
 
     pub fn acknowledge_flush(&mut self) {
-        self.needs_flush.store(false, Ordering::Relaxed);
         self.pending_samples.clear();
         let occupied = self.cons.occupied_len();
         self.flush_scratch.resize(occupied, 0.0);
         let _ = self.cons.pop_slice(&mut self.flush_scratch);
+        self.needs_flush.store(false, Ordering::Release);
         self.flush_done.store(true, Ordering::Release);
     }
 
@@ -231,7 +235,7 @@ impl AudioProducer {
     }
 
     pub fn is_above_high_water(&self) -> bool {
-        self.prod.vacant_len() < (ring_capacity_from_prod(&self.prod) - HIGH_WATER_SAMPLES)
+        self.prod.occupied_len() >= ring_capacity_from_prod(&self.prod) / 2
     }
 
     pub fn set_eof(&self) {
@@ -476,6 +480,8 @@ pub fn create_stream_pair(sample_rate: u32, channels: usize) -> (AudioProducer, 
             seek_target,
             flush_scratch: Vec::with_capacity(capacity),
             flush_done,
+            low_water_samples: capacity / 40,
+            high_water_samples: capacity / 2,
         },
     )
 }
@@ -927,10 +933,11 @@ fn run_decode_loop(
     let OpenedDecoder {
         mut format,
         mut decoder,
-        track_id,
+        mut track_id,
         ..
     } = opened;
     let seek_target = Arc::clone(prod.seek_target_arc());
+    let mut skip_until_frame = None;
 
     loop {
         let target = seek_target.load(Ordering::Relaxed);
@@ -945,6 +952,8 @@ fn run_decode_loop(
             let total_secs = seconds as f64 + frac;
             let time =
                 symphonia::core::units::Time::try_from_secs_f64(total_secs).unwrap_or_default();
+            let source_frame = (target as u64).saturating_mul(u64::from(expected_sample_rate))
+                / u64::from(seek_rate);
             match format.seek(
                 symphonia::core::formats::SeekMode::Accurate,
                 symphonia::core::formats::SeekTo::Time {
@@ -953,12 +962,21 @@ fn run_decode_loop(
                 },
             ) {
                 Ok(_) => {
+                    skip_until_frame = Some(source_frame);
                     decoder.reset();
-                    seek_target.store(SeekTarget::NONE, Ordering::Relaxed);
                     prod.signal_flush();
+                    seek_target.store(SeekTarget::NONE, Ordering::Release);
                 }
                 Err(_) => {
-                    seek_target.store(SeekTarget::NONE, Ordering::Relaxed);
+                    let reopened = reopen_for_seek(format, time, label);
+                    decoder.reset();
+                    prod.signal_flush();
+                    seek_target.store(SeekTarget::NONE, Ordering::Release);
+                    let opened = reopened?;
+                    format = opened.format;
+                    decoder = opened.decoder;
+                    track_id = opened.track_id;
+                    skip_until_frame = Some(source_frame);
                 }
             }
             continue;
@@ -977,6 +995,14 @@ fn run_decode_loop(
             continue;
         }
 
+        let packet_frame = skip_until_frame.and_then(|_| {
+            let tb = format.default_track(TrackType::Audio)?.time_base?;
+            let ticks = packet.pts.get().max(0) as u128;
+            Some(
+                (ticks * u128::from(tb.numer.get()) * u128::from(expected_sample_rate)
+                    / u128::from(tb.denom.get())) as u64,
+            )
+        });
         let decoded = match decoder.decode(&packet) {
             Ok(decoded) => decoded,
             Err(SymphoniaError::DecodeError(_)) => {
@@ -991,7 +1017,18 @@ fn run_decode_loop(
 
         let mut samples_vec: Vec<f32> = Vec::with_capacity(decoded.samples_interleaved());
         decoded.copy_to_vec_interleaved(&mut samples_vec);
-        let samples = samples_vec.as_slice();
+        let skip_frames = match (skip_until_frame, packet_frame) {
+            (Some(target), Some(start)) => target.saturating_sub(start) as usize,
+            _ => 0,
+        };
+        let skip_samples = skip_frames
+            .saturating_mul(expected_channels)
+            .min(samples_vec.len());
+        let samples = &samples_vec[skip_samples..];
+        if samples.is_empty() {
+            continue;
+        }
+        skip_until_frame = None;
 
         let resampled;
         let push_samples: &[f32] = if proxy.enabled {
@@ -1009,8 +1046,16 @@ fn run_decode_loop(
 
         let mut offset = 0;
         while offset < push_samples.len() {
+            if seek_target.load(Ordering::Acquire) != SeekTarget::NONE {
+                break;
+            }
             if !prod.prod.read_is_held() {
                 return Ok(());
+            }
+            // A callback may not have acknowledged the flush before its timeout.
+            if prod.needs_flush.load(Ordering::Acquire) {
+                std::thread::sleep(Duration::from_millis(1));
+                continue;
             }
             let pushed = prod.push_samples(&push_samples[offset..]);
             if pushed == 0 {
@@ -1022,6 +1067,34 @@ fn run_decode_loop(
 
     prod.set_eof();
     Ok(())
+}
+
+fn reopen_for_seek(
+    format: Box<dyn FormatReader>,
+    time: Time,
+    label: &str,
+) -> Result<OpenedDecoder, DecodeError> {
+    let mut source = format.into_inner();
+    source
+        .seek(SeekFrom::Start(0))
+        .map_err(|error| DecodeError::PacketReadFailed(error.to_string()))?;
+    // Ogg readers opened before EOF have no physical end bound. Re-probing
+    // discovers that bound once available; otherwise decode and skip from zero.
+    let mut opened = open_decoder(source, Hint::new(), label)?;
+    if opened.duration_ms.is_some() {
+        opened
+            .format
+            .seek(
+                symphonia::core::formats::SeekMode::Accurate,
+                symphonia::core::formats::SeekTo::Time {
+                    track_id: Some(opened.track_id),
+                    time,
+                },
+            )
+            .map_err(|error| DecodeError::PacketReadFailed(error.to_string()))?;
+        opened.decoder.reset();
+    }
+    Ok(opened)
 }
 
 #[cfg(test)]
@@ -1068,7 +1141,7 @@ mod tests {
     fn high_water_mark_works() {
         let (mut prod, mut cons) = create_stream_pair(44_100, 2);
 
-        let fill_amount = HIGH_WATER_SAMPLES - 100;
+        let fill_amount = ring_capacity(44_100, 2) / 2 - 100;
         let input = vec![0.0f32; fill_amount];
         prod.push_samples(&input);
 
@@ -1078,7 +1151,7 @@ mod tests {
         prod.push_samples(&more);
         assert!(prod.is_above_high_water());
 
-        let mut drain = vec![0.0f32; cons.available_samples() - LOW_WATER_SAMPLES + 1];
+        let mut drain = vec![0.0f32; cons.available_samples() - ring_capacity(44_100, 2) / 40 + 1];
         cons.pop_samples(&mut drain);
         assert!(cons.is_below_low_water());
     }

@@ -164,7 +164,7 @@ impl GrowableStemSource {
         loop {
             if shared.cleaned || !(session.alive)() {
                 return Err(io::Error::new(
-                    io::ErrorKind::Interrupted,
+                    io::ErrorKind::ConnectionAborted,
                     "preview stopped",
                 ));
             }
@@ -228,7 +228,15 @@ impl MediaSource for GrowableStemSource {
     }
 
     fn byte_len(&self) -> Option<u64> {
-        Some(self.total)
+        // Ogg probes the tail when length is known, even on a growable source.
+        let spec = &self.session.specs[self.index];
+        if spec.file_extension.eq_ignore_ascii_case("ogg")
+            && self.session.lock().written[self.index] < self.total
+        {
+            None
+        } else {
+            Some(self.total)
+        }
     }
 }
 

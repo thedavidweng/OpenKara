@@ -297,6 +297,199 @@ mod tests {
                 10 * i64::from(RATE)
             );
         }
+        let before = available(&mut controller);
+        assert_eq!(render(&mut controller), 0);
+        assert!(controller.is_buffering);
+        assert_eq!(available(&mut controller), before);
+    }
+
+    #[test]
+    fn seek_barrier_waits_for_each_flush_and_post_seek_refill() {
+        let (mut controller, mut producers) = controller_with(3);
+        for producer in &mut producers {
+            fill(producer, FULL);
+        }
+        controller.seek(10_000, 0).unwrap();
+        for index in 0..3 {
+            // One producer completes its seek while the others still hold old audio.
+            producers[index].signal_flush();
+            assert_eq!(render(&mut controller), 0);
+            producers[index].seek_target().store(
+                crate::audio::streaming::SeekTarget::NONE,
+                std::sync::atomic::Ordering::Release,
+            );
+            fill(&mut producers[index], FULL);
+            if index < 2 {
+                let before = available(&mut controller);
+                assert_eq!(render(&mut controller), 0);
+                assert_eq!(available(&mut controller), before);
+                assert!(controller.is_buffering);
+            }
+        }
+        assert!(render(&mut controller) > 0);
+        assert!(!controller.is_buffering);
+    }
+
+    #[test]
+    fn watermarks_scale_with_each_ring_capacity() {
+        for (rate, channels) in [(22_050, 1), (48_000, 2)] {
+            let capacity = crate::audio::streaming::ring_capacity(rate, channels);
+            let (mut producer, mut consumer) = create_stream_pair(rate, channels);
+            fill(&mut producer, capacity / 40);
+            assert!(!consumer.is_below_low_water(), "{rate} x {channels}");
+            fill(&mut producer, capacity / 2 - capacity / 40);
+            assert!(consumer.is_above_high_water(), "{rate} x {channels}");
+            consumer
+                .seek_target()
+                .store(100, std::sync::atomic::Ordering::Release);
+            assert!(!consumer.is_above_high_water());
+            producer.set_eof();
+            assert!(!consumer.is_above_high_water(), "EOF must not bypass seek");
+            producer.signal_flush();
+            consumer.seek_target().store(
+                crate::audio::streaming::SeekTarget::NONE,
+                std::sync::atomic::Ordering::Release,
+            );
+            assert!(
+                !consumer.is_above_high_water(),
+                "flush must not bypass seek"
+            );
+            consumer.acknowledge_flush();
+        }
+    }
+
+    #[test]
+    fn real_three_second_streams_clear_buffering_at_mono_and_stereo_rates() {
+        for (rate, channel_count) in [(22_050u32, 1u16), (48_000, 2)] {
+            let sample_count = rate * u32::from(channel_count) * 3;
+            let data_len = sample_count * 2;
+            let mut wav = b"RIFF".to_vec();
+            wav.extend((36 + data_len).to_le_bytes());
+            wav.extend(b"WAVEfmt ");
+            wav.extend(16u32.to_le_bytes());
+            wav.extend(1u16.to_le_bytes());
+            wav.extend(channel_count.to_le_bytes());
+            wav.extend(rate.to_le_bytes());
+            wav.extend((rate * u32::from(channel_count) * 2).to_le_bytes());
+            wav.extend((channel_count * 2).to_le_bytes());
+            wav.extend(16u16.to_le_bytes());
+            wav.extend(b"data");
+            wav.extend(data_len.to_le_bytes());
+            for _ in 0..sample_count {
+                wav.extend(4096i16.to_le_bytes());
+            }
+            let result = spawn_dynamic_stem_decoders(vec![(
+                channel(0),
+                Box::new(std::io::Cursor::new(wav)),
+            )])
+            .unwrap();
+            let mut controller = PlaybackController::default();
+            controller.start_track_streaming(
+                "rate-test".into(),
+                rate,
+                usize::from(channel_count),
+                3000,
+                result.track,
+                0,
+            );
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+            while render(&mut controller) == 0 {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "{rate} x {channel_count}"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            assert!(!controller.is_buffering);
+            drop(controller);
+            for handle in result.decode_handles {
+                handle.join().unwrap().unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn full_real_stem_rings_seek_together_without_old_frames() {
+        use crate::audio::streaming::{ring_capacity, SeekTarget};
+        use std::sync::atomic::Ordering;
+        let ogg = include_bytes!("../../tests/fixtures/audio/seek.ogg");
+        let reference = crate::audio::decode::decode_bytes(ogg.to_vec(), "ogg").unwrap();
+        let result = spawn_dynamic_stem_decoders(
+            (0..3)
+                .map(|i| {
+                    (
+                        channel(i),
+                        Box::new(std::io::Cursor::new(ogg.to_vec())) as Box<dyn MediaSource>,
+                    )
+                })
+                .collect(),
+        )
+        .unwrap();
+        let mut controller = PlaybackController::default();
+        controller.start_track_streaming("seek-test".into(), RATE, 2, 12_000, result.track, 0);
+        for target_ms in [5001, 1003, 7007] {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+            while available(&mut controller)
+                .iter()
+                .any(|n| *n < ring_capacity(RATE, 2))
+            {
+                assert!(std::time::Instant::now() < deadline);
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            controller.seek(target_ms, 0).unwrap();
+            // Let signal_flush time out before the callback acknowledges it.
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+            loop {
+                let rendered = render(&mut controller);
+                if rendered > 0 {
+                    assert!(controller
+                        .current_track
+                        .as_ref()
+                        .unwrap()
+                        .streaming
+                        .as_ref()
+                        .unwrap()
+                        .consumers()
+                        .iter()
+                        .all(|c| c.seek_target().load(Ordering::Acquire) == SeekTarget::NONE));
+                    break;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "seek {target_ms} stalled"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            let expected_frame = (target_ms * u64::from(RATE) / 1000) as usize + FRAMES;
+            for consumer in controller
+                .current_track
+                .as_mut()
+                .unwrap()
+                .streaming
+                .as_mut()
+                .unwrap()
+                .consumers_mut()
+            {
+                let mut samples = vec![0.0; FRAMES * 2];
+                assert_eq!(consumer.pop_samples(&mut samples), samples.len());
+                let expected =
+                    &reference.samples[expected_frame * 2..(expected_frame + FRAMES) * 2];
+                let error = samples
+                    .iter()
+                    .zip(expected)
+                    .map(|(a, b)| (a - b).abs())
+                    .fold(0.0f32, f32::max);
+                assert!(
+                    error < 1e-5,
+                    "seek {target_ms} contained stale or shifted frames: {error}"
+                );
+            }
+        }
+        drop(controller);
+        for handle in result.decode_handles {
+            handle.join().unwrap().unwrap();
+        }
     }
 
     #[test]

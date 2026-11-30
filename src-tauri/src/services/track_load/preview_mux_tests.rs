@@ -232,7 +232,7 @@ fn seek_reports_length_and_blocks_for_unbuffered_bytes() {
     let session = session(&root, &[spec(2, 6)], always());
     let (_, mut source) = session.sources().unwrap().remove(0);
     assert!(source.is_seekable());
-    assert_eq!(source.byte_len(), Some(6));
+    assert_eq!(source.byte_len(), None);
     assert_eq!(source.seek(SeekFrom::End(-2)).unwrap(), 4);
     assert!(source.seek(SeekFrom::Current(-5)).is_err());
     let reader = thread::spawn(move || {
@@ -261,8 +261,25 @@ fn cancellation_interrupts_blocked_reader_promptly() {
     let reader = thread::spawn(move || source.read(&mut [0u8; 1]).unwrap_err().kind());
     thread::sleep(Duration::from_millis(50));
     alive_flag.store(false, Ordering::SeqCst);
-    assert_eq!(reader.join().unwrap(), ErrorKind::Interrupted);
+    assert_eq!(reader.join().unwrap(), ErrorKind::ConnectionAborted);
 }
+
+#[test]
+fn ogg_length_is_unknown_until_the_stem_is_complete() {
+    let root = TempDir::new().unwrap();
+    let session = session(&root, &[spec(2, OGG.len())], always());
+    let (_, source) = session.sources().unwrap().remove(0);
+    assert_eq!(source.byte_len(), None);
+    let mut demuxer = MuxDemuxer::new(session).unwrap();
+    demuxer.push(&directory(&[(2, OGG.len() as u32)])).unwrap();
+    demuxer.push(&chunk(2, 0, &OGG[..100])).unwrap();
+    assert_eq!(source.byte_len(), None);
+    demuxer.push(&chunk(2, 100, &OGG[100..])).unwrap();
+    assert_eq!(source.byte_len(), Some(OGG.len() as u64));
+}
+
+#[path = "preview_mux_decode_tests.rs"]
+mod decode_tests;
 
 #[test]
 fn dropping_one_source_keeps_the_download_usable() {

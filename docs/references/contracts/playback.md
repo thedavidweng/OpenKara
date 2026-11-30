@@ -56,9 +56,16 @@ one connection is open at a time. The demuxer writes each declared stem to
 discards them. Each stem has its own Symphonia decoder.
 
 All stems use one lockstep clock (ADR 0006). If one stem is below low water,
-all stems output silence and no stem advances. A seek inside downloaded bytes
-is immediate. A seek past the download frontier waits for the download.
-Cancellation releases a waiting reader.
+all stems output silence and no stem advances. Each ring uses half its capacity
+as high water and one fortieth as low water. A pending seek or flush keeps all
+stems silent until every decoder discards old frames and fills its ring again.
+
+Ogg stems start before the final pages arrive. Before a stem is complete, a seek
+can reopen the source and decode packets from the start to the exact target
+frame. A seek inside downloaded bytes needs no network request. A seek past the
+download frontier waits for the download. After the stem is complete, a reopened
+Ogg reader uses native seeking. Cancellation and cleanup abort a waiting reader,
+including a decoder blocked inside an Ogg page read.
 
 A dropped connection resumes with `Range: bytes=<received_bytes>-` on the same
 parser. The resumed `Content-Range` must start at `<received_bytes>` and keep
