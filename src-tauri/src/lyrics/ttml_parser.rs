@@ -2,6 +2,8 @@ use std::collections::HashMap;
 
 use anyhow::{bail, Result};
 use quick_xml::events::{BytesStart, Event};
+use quick_xml::name::{Namespace, ResolveResult};
+use quick_xml::reader::NsReader;
 use quick_xml::Reader;
 
 use super::parser::{LyricLine, WordToken};
@@ -9,6 +11,12 @@ use super::parser::{LyricLine, WordToken};
 #[cfg(test)]
 #[path = "ttml_agent_tests.rs"]
 mod agent_tests;
+
+const METADATA_NS: &str = "http://www.w3.org/ns/ttml#metadata";
+
+fn is_metadata(namespace: ResolveResult<'_>) -> bool {
+    namespace == ResolveResult::Bound(Namespace(METADATA_NS))
+}
 
 fn local_tag_name(tag: &str) -> &str {
     tag.rsplit_once(':').map(|(_, local)| local).unwrap_or(tag)
@@ -224,7 +232,7 @@ pub fn parse_ttml(ttml: &str) -> Result<Vec<LyricLine>> {
         bail!("not valid TTML XML: no XML tags found");
     }
 
-    let mut reader = Reader::from_str(ttml);
+    let mut reader = NsReader::from_str(ttml);
 
     let mut lines: Vec<LyricLine> = Vec::new();
     let mut line_keys: Vec<Option<String>> = Vec::new();
@@ -262,7 +270,9 @@ pub fn parse_ttml(ttml: &str) -> Result<Vec<LyricLine>> {
         match reader.read_event() {
             Ok(Event::Start(e)) => {
                 let tag_str = e.name().into_inner();
-                agents.on_start(local_tag_name(tag_str), &e);
+                if is_metadata(reader.resolver().resolve_element(e.name()).0) {
+                    agents.on_start(local_tag_name(tag_str), &e)?;
+                }
 
                 match tag_str {
                     "body" => {
@@ -316,8 +326,9 @@ pub fn parse_ttml(ttml: &str) -> Result<Vec<LyricLine>> {
                             if attr_key_matches(key, "key") {
                                 p_key = nonempty_trimmed(&val);
                             }
-                            if attr_key_matches(key, "agent") {
-                                p_agent = agents.resolve(&val);
+                            let (namespace, local) = reader.resolver().resolve_attribute(attr.key);
+                            if local.as_ref() == "agent" && is_metadata(namespace) {
+                                p_agent = agents.resolve(&quick_xml::escape::unescape(&val)?);
                             }
                             if attr_key_matches(key, "timing") {
                                 if val.as_ref() == "Line" {
@@ -438,7 +449,9 @@ pub fn parse_ttml(ttml: &str) -> Result<Vec<LyricLine>> {
             }
             Ok(Event::End(e)) => {
                 let tag_str = e.name().into_inner();
-                agents.on_end(local_tag_name(tag_str));
+                if is_metadata(reader.resolver().resolve_element(e.name()).0) {
+                    agents.on_end(local_tag_name(tag_str));
+                }
 
                 match tag_str {
                     "p" => {
@@ -524,8 +537,10 @@ pub fn parse_ttml(ttml: &str) -> Result<Vec<LyricLine>> {
             }
             Ok(Event::Empty(e)) => {
                 let local = local_tag_name(e.name().into_inner());
-                agents.on_start(local, &e);
-                agents.on_end(local);
+                if is_metadata(reader.resolver().resolve_element(e.name()).0) {
+                    agents.on_start(local, &e)?;
+                    agents.on_end(local);
+                }
             }
             Ok(Event::CData(e)) => agents.push_text(&e),
             Ok(Event::GeneralRef(e)) => {

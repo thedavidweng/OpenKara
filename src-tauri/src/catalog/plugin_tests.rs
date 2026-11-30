@@ -25,6 +25,7 @@ async fn protocol_v23_multitrack_and_legacy_resolutions_use_the_real_adapter() {
         "refusal":{"kind":"refusal","refusal":{"reason":"trial_clip","message":"Fixture refusal."}}
     });
     for (id, pointer, invalid) in [
+        ("expiry", "/container/expires_at", json!("not-a-timestamp")),
         ("format", "/container/format", json!("zip")),
         ("empty", "/stems", json!([])),
         ("id", "/stems/0/id", json!("Bad ID")),
@@ -65,6 +66,9 @@ async fn protocol_v23_multitrack_and_legacy_resolutions_use_the_real_adapter() {
     let mut permitted = multitrack.clone();
     permitted["container"]["headers"] = json!({"Referer":"https://media.openkara.test/","User-Agent":"Fixture","Cookie":"fixture=1"});
     answers["headers"] = permitted;
+    let mut expired = multitrack.clone();
+    expired["container"]["expires_at"] = json!("2000-01-01T00:00:00Z");
+    answers["expired"] = expired;
     let packages: Vec<_> = (0..=3)
         .map(|minor| {
             let mut manifest = fixture_manifest(&format!("protocol{minor}"), "1.0.0");
@@ -117,14 +121,14 @@ async fn protocol_v23_multitrack_and_legacy_resolutions_use_the_real_adapter() {
             std::fs::remove_file(file.path).unwrap();
             assert!(matches!(source.preview("refusal").unwrap(), StreamingPreviewOutcome::Refusal(_)));
             assert!(matches!(source.resolve("refusal", &NoResolveProgress).unwrap(), StreamingResolveOutcome::Refusal(_)));
-            for id in ["valid", "headers"] {
+            for id in ["valid", "headers", "expired"] {
                 let StreamingPreviewOutcome::Multitrack(resolved) = source.preview(id).unwrap() else { panic!("multitrack preview") };
                 assert_eq!(resolved.stems[0].entry_id, 1);
                 assert_eq!(resolved.container.duration_ms, Some(2000));
                 assert_eq!(resolved.container.size_bytes, Some(1000));
                 assert!(matches!(source.resolve(id, &NoResolveProgress), Err(CatalogError::SourceFailure { code, .. }) if code == "unsupported_operation"));
             }
-            for id in ["format", "empty", "id", "entry", "role", "extension", "undeclared", "http", "private", "header", "newline", "duplicates"] {
+            for id in ["expiry", "format", "empty", "id", "entry", "role", "extension", "undeclared", "http", "private", "header", "newline", "duplicates"] {
                 assert!(matches!(source.preview(id), Err(CatalogError::SourceFailure { code, .. }) if code == "invalid_resource"), "{id}");
             }
         }

@@ -30,7 +30,7 @@ pub(crate) struct PitchTempo {
     ideal: f64,
     written: usize,
     read: f64,
-    credit: f64,
+    presented: f64,
     started: bool,
     ended: bool,
 }
@@ -63,7 +63,7 @@ impl PitchTempo {
             ideal: 0.0,
             written: 0,
             read: 0.0,
-            credit: 0.0,
+            presented: 0.0,
             started: false,
             ended: false,
         }
@@ -75,18 +75,20 @@ impl PitchTempo {
         self.ideal = 0.0;
         self.written = 0;
         self.read = 0.0;
-        self.credit = 0.0;
+        self.presented = 0.0;
         self.started = false;
         self.ended = false;
         self.tail.fill([0.0; 2]);
     }
 
-    #[cfg(test)]
     pub(crate) fn consumed(&self) -> u64 {
         self.consumed
     }
+    pub(crate) fn presented(&self) -> u64 {
+        self.presented as u64
+    }
     pub(crate) fn finished(&self) -> bool {
-        self.ended && self.credit < 1e-7
+        self.ended && self.consumed as f64 - self.presented < 1e-7
     }
     pub(crate) fn active(&self) -> bool {
         self.started
@@ -105,6 +107,9 @@ impl PitchTempo {
             return match source() {
                 Input::Frame(frame) => {
                     self.consumed += 1;
+                    self.presented = self.consumed as f64;
+                    self.origin = self.consumed as usize;
+                    self.ideal = self.consumed as f64;
                     Some(frame)
                 }
                 Input::Starved => None,
@@ -115,12 +120,8 @@ impl PitchTempo {
             };
         }
         let step = pitch * source_per_device_frame;
-        if !self.started {
-            self.origin = self.consumed as usize;
-            self.ideal = self.consumed as f64;
-        }
         while self.written <= self.read as usize + 2 {
-            if !self.grain(tempo / pitch, tempo, source) {
+            if !self.grain(tempo / pitch, source) {
                 return None;
             }
         }
@@ -144,7 +145,8 @@ impl PitchTempo {
             value.clamp(-1.0, 1.0)
         });
         self.read += step;
-        self.credit = (self.credit - source_per_device_frame).max(0.0);
+        self.presented =
+            (self.presented + tempo * source_per_device_frame).min(self.consumed as f64);
         Some(frame)
     }
 
@@ -156,7 +158,7 @@ impl PitchTempo {
         }
     }
 
-    fn grain(&mut self, speed: f64, tempo: f64, source: &mut impl FnMut() -> Input) -> bool {
+    fn grain(&mut self, speed: f64, source: &mut impl FnMut() -> Input) -> bool {
         let nominal = self.ideal as usize;
         let low = nominal.saturating_sub(SEARCH).max(self.origin);
         let high = if self.started {
@@ -170,7 +172,6 @@ impl PitchTempo {
                 Input::Frame(frame) => {
                     self.input[self.consumed as usize % INPUT_CAPACITY] = frame;
                     self.consumed += 1;
-                    self.credit += 1.0 / tempo;
                 }
                 Input::Starved => return false,
                 Input::End => self.ended = true,

@@ -1,6 +1,36 @@
 use super::*;
 use serde_json::{json, Value};
 
+#[test]
+fn agent_namespaces_and_escaped_references_are_resolved() {
+    let raw = r#"<tt xmlns:m="http://www.w3.org/ns/ttml#metadata" xmlns:ext="urn:extension">
+    <head><metadata>
+      <ext:agent xml:id="fake" type="person"><ext:name>Not a singer</ext:name></ext:agent>
+      <m:agent xml:id="v1" type="person"><ext:name>Wrong</ext:name><m:name>Alex</m:name></m:agent>
+      <m:agent xml:id="v2" type="person"/>
+    </metadata></head><body><div>
+      <p begin="1s" ext:agent="v1">No badge</p>
+      <p begin="2s" m:agent="v1&#x20;v2">Both</p>
+      <p begin="3s" m:agent="v1">Solo</p>
+      <p begin="4s" xmlns:m="urn:extension" m:agent="v1">Rebound</p>
+      <p begin="5s" m:agent="fake">Unknown</p>
+    </div></body></tt>"#;
+    let lines = parse_ttml(raw).unwrap();
+    assert!(lines[0].agent.is_none());
+    assert_eq!(
+        lines[1].agent.as_ref().unwrap().slot,
+        super::super::parser::LyricAgentSlot::Group
+    );
+    let solo = lines[2].agent.as_ref().unwrap();
+    assert_eq!(solo.slot, super::super::parser::LyricAgentSlot::Singer1);
+    assert_eq!(solo.label.as_deref(), Some("Alex"));
+    assert!(lines[3].agent.is_none());
+    assert_eq!(
+        lines[4].agent.as_ref().unwrap().slot,
+        super::super::parser::LyricAgentSlot::Other
+    );
+}
+
 fn parse_agents(metadata: &str, body: &str) -> Vec<Value> {
     let ttml = format!(
         r#"<tt xmlns:ttm="http://www.w3.org/ns/ttml#metadata">

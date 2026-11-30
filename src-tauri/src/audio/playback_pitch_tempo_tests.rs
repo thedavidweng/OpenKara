@@ -71,6 +71,41 @@ fn local() -> PlaybackController {
 }
 
 #[test]
+fn bypass_to_half_tempo_advances_only_presented_frames() {
+    let mut playback = local();
+    let mut output = Output::new();
+    output.render(&mut playback);
+    let before = playback.current_track.as_ref().unwrap().render_frame;
+    playback.set_tempo_rate(0.5);
+    for callback in 1..=8 {
+        assert_eq!(output.render(&mut playback), 512);
+        assert_eq!(
+            playback.current_track.as_ref().unwrap().render_frame,
+            before + callback * 256
+        );
+    }
+}
+
+#[test]
+fn position_does_not_finish_before_dsp_tail() {
+    let mut playback = local();
+    playback.set_tempo_rate(0.5);
+    let mut output = Output::new();
+    let mut callbacks = 0;
+    loop {
+        output.render(&mut playback);
+        let snapshot = playback.snapshot();
+        if !snapshot.is_playing {
+            break;
+        }
+        assert!(snapshot.position_ms < snapshot.duration_ms.unwrap());
+        callbacks += 1;
+        assert!(callbacks < 1000);
+    }
+    assert_eq!(playback.snapshot().position_ms, 4000);
+}
+
+#[test]
 fn source_frame_clock_tracks_tempo_and_pitch_until_the_tail_drains() {
     for (pitch, tempo) in [(0, 0.5), (6, 1.0), (-6, 1.25), (6, 1.5)] {
         let mut playback = local();
@@ -194,7 +229,10 @@ fn commands_clamp_and_every_track_load_resets_parameters() {
 
 #[test]
 fn unknown_duration_dynamic_stems_end_only_after_every_stem_and_dsp_drain() {
-    for tempo in [0.5, 1.0, 1.5] {
+    for (tempo, supplied_ms) in [0.5, 1.0, 1.5]
+        .into_iter()
+        .flat_map(|tempo| [0, 990, 1040].map(|ms| (tempo, ms)))
+    {
         let mut consumers = Vec::new();
         let mut channels = Vec::new();
         for i in 0..4 {
@@ -214,7 +252,7 @@ fn unknown_duration_dynamic_stems_end_only_after_every_stem_and_dsp_drain() {
             "preview".into(),
             RATE,
             2,
-            0,
+            supplied_ms,
             StreamingTrack::DynamicStems {
                 channels,
                 consumers,

@@ -17,6 +17,28 @@ use symphonia::core::io::MediaSource;
 const OGG: &[u8] = include_bytes!("../../../tests/fixtures/audio/fixture.ogg");
 const MAGIC: [u8; 4] = [0x01, 0xCE, 0xD7, 0x0E];
 
+#[test]
+fn session_creation_preserves_concurrent_owners_and_ignores_stale_requests() {
+    let root = tempfile::tempdir().unwrap();
+    let active: Alive = Arc::new(|| true);
+    let b = open_session(root.path(), 2, &[spec(2)], active.clone())
+        .unwrap()
+        .unwrap();
+    let a = open_session(root.path(), 1, &[spec(2)], active)
+        .unwrap()
+        .unwrap();
+    assert!(b.sources().is_ok());
+    assert!(root.path().join("mux-2").is_dir());
+    a.cleanup();
+    assert!(root.path().join("mux-2").is_dir());
+    let stale_root = root.path().join("stale");
+    assert!(open_session(&stale_root, 3, &[spec(2)], Arc::new(|| false))
+        .unwrap()
+        .is_none());
+    assert!(!stale_root.exists());
+    b.cleanup();
+}
+
 fn spec(entry_id: u8) -> PreviewStemSpec {
     PreviewStemSpec {
         id: format!("stem_{entry_id}"),

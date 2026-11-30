@@ -53,7 +53,9 @@ A `kind: "multitrack"` resolution with `container.format: "kit_mux_v1"` plays
 as dynamic preview stems. One sequential ranged GET reads the container. Only
 one connection is open at a time. The demuxer writes each declared stem to
 `<app_data>/preview-cache/mux-<request_id>/`. It validates other entries and
-discards them. Each stem has its own Symphonia decoder.
+discards them. Each stem has its own Symphonia decoder. A new preview never
+deletes the directory of another preview. The host removes directories that
+an earlier process left once, before the first multitrack session.
 
 All stems use one lockstep clock (ADR 0006). If one stem is below low water,
 all stems output silence and no stem advances. Each ring uses half its capacity
@@ -92,7 +94,9 @@ At `0 st` and `1.00x`, the processor bypasses all buffers with no added latency.
 `position_ms` counts consumed source frames, not device frames or wall time.
 At `0.50x`, one second of output advances about 500 ms in the song.
 Pitch alone does not change this rate. The processor can read ahead by one
-window and its search range. The frontend uses `tempo_rate` between position events.
+window and its search range. Read-ahead frames do not advance `position_ms`.
+Only presented frames advance it. Thus a change from bypass to `0.50x`
+advances the clock by half of each callback. The frontend uses `tempo_rate` between position events.
 Pause keeps the processor state. A live pitch or tempo change keeps queued audio
 and the source position. A return to `0 st` and `1.00x` clears processor history.
 Audio then uses the bit-exact bypass again and skips the read-ahead window once. Seek uses song milliseconds and clears processor history.
@@ -105,7 +109,9 @@ promotion. It does not use a crossfade overlap.
 
 Natural preview completion requires EOF and drained buffers on every stem,
 including the processor tail. It does not depend on duration metadata.
-If no duration was supplied, completion sets it from consumed source frames.
+Before the processor tail drains, `position_ms` stays below `duration_ms`.
+Completion sets `duration_ms` and `position_ms` from presented source frames.
+This replaces any supplied container duration.
 
 `get_audio_peaks` 返回 `AudioPeakSnapshot { writeIndex: u64, peaks: [[f32; 2]; N] }`。
 

@@ -269,7 +269,10 @@ Probe-fresh upgrade is `NotApplicable`: persist unchanged, no publish. Command s
 | `slot`  | `Singer1 \| Singer2 \| Group \| Other` | Case-sensitive serialized value.                                       |
 
 The TTML parser reads `ttm:agent` declarations and `p` agent references.
-Metadata namespace prefixes can differ from `ttm`.
+Metadata namespace prefixes can differ from `ttm`. The parser resolves each
+prefix. Only elements and attributes in `http://www.w3.org/ns/ttml#metadata`
+declare or reference agents. The parser unescapes XML references in agent
+attributes, so `v1&#x20;v2` refers to two agents.
 The first two `type="person"` declarations select `Singer1` and `Singer2`.
 Later persons select `Other`. Line order and timestamps do not change these slots.
 A `type="group"` declaration selects `Group`. Other types select `Other`.

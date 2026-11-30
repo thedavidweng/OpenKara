@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use quick_xml::events::BytesStart;
 
 use super::parser::{LyricAgent, LyricAgentSlot};
-use super::ttml_parser::{attr_key_matches, nonempty_trimmed};
+use super::ttml_parser::nonempty_trimmed;
 
 #[derive(Default)]
 pub(super) struct Agents {
@@ -15,16 +15,16 @@ pub(super) struct Agents {
 }
 
 impl Agents {
-    pub fn on_start(&mut self, local: &str, start: &BytesStart<'_>) {
+    pub fn on_start(&mut self, local: &str, start: &BytesStart<'_>) -> anyhow::Result<()> {
         match local {
             "agent" => {
                 let mut id = None;
                 let mut kind = String::new();
                 for attr in start.attributes().flatten() {
-                    if attr_key_matches(attr.key.as_ref(), "id") {
-                        id = nonempty_trimmed(&attr.value);
+                    if attr.key.as_ref() == "xml:id" {
+                        id = nonempty_trimmed(&quick_xml::escape::unescape(&attr.value)?);
                     } else if attr.key.as_ref() == "type" {
-                        kind = attr.value.into_owned();
+                        kind = quick_xml::escape::unescape(&attr.value)?.into_owned();
                     }
                 }
                 self.current = id.filter(|id| !self.declared.contains_key(id)).map(|id| {
@@ -53,6 +53,7 @@ impl Agents {
             }
             _ => {}
         }
+        Ok(())
     }
 
     pub fn push_text(&mut self, text: &str) {

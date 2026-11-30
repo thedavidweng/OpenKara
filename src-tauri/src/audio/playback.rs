@@ -712,7 +712,16 @@ impl PlaybackController {
                 {
                     track.is_playing = false;
                 }
-                duration_ms
+                if self.dsp_pending
+                    || track
+                        .streaming
+                        .as_ref()
+                        .is_some_and(|s| !s.all_eof_and_drained())
+                {
+                    duration_ms.saturating_sub(1)
+                } else {
+                    duration_ms
+                }
             } else {
                 raw_position
             };
@@ -988,8 +997,10 @@ impl PlaybackController {
         if track.is_playing {
             track.is_playing = false;
         }
-        if track.original_audio.duration_ms == 0 {
-            track.original_audio.duration_ms = track.position_ms();
+        if let Some(duration_ms) =
+            (track.render_frame * 1000).checked_div(u64::from(track.transport_sample_rate_hz()))
+        {
+            track.original_audio.duration_ms = duration_ms;
         }
     }
 

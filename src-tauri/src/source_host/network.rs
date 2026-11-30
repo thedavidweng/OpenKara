@@ -61,6 +61,10 @@ pub(crate) fn validate_descriptor(
         return Err(invalid());
     }
     headers(&descriptor.headers)?;
+    if let Some(expiry) = &descriptor.expires_at {
+        time::OffsetDateTime::parse(expiry, &time::format_description::well_known::Rfc3339)
+            .map_err(|_| invalid())?;
+    }
     Ok(())
 }
 /// Resolves names for the shared source client and refuses any non-public

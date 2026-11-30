@@ -22,6 +22,8 @@ pub(super) fn render(
     if device_rate == 0 || rate == 0 || device_channels == 0 {
         return 0;
     }
+    let origin = track.render_frame.saturating_sub(dsp.presented());
+    let mut source_frame = origin + dsp.consumed();
     let mut rendered = 0;
     for frame in output.chunks_exact_mut(device_channels) {
         let Some(stereo) = dsp.next(
@@ -29,9 +31,9 @@ pub(super) fn render(
             tempo,
             rate as f64 / device_rate as f64,
             &mut || {
-                let sample = next_source(track, master, volumes);
+                let sample = next_source(track, source_frame, master, volumes);
                 if matches!(sample, Input::Frame(_)) {
-                    track.render_frame += 1;
+                    source_frame += 1;
                 }
                 sample
             },
@@ -43,6 +45,7 @@ pub(super) fn render(
         }
         rendered += device_channels;
     }
+    track.render_frame = origin + dsp.presented();
     playback.dsp_pending = !dsp.finished();
     playback.finalize_streaming_natural_end();
     rendered
@@ -112,7 +115,7 @@ fn mix_consumers<C: std::borrow::BorrowMut<AudioConsumer>>(
     Input::Frame(mix)
 }
 
-fn next_source(track: &mut LoadedTrack, master: f32, sv: StemVolumes) -> Input {
+fn next_source(track: &mut LoadedTrack, source_frame: u64, master: f32, sv: StemVolumes) -> Input {
     let accomp = sv.drums.max(sv.bass).max(sv.other);
     if let Some(streaming) = &mut track.streaming {
         return match streaming {
@@ -156,7 +159,7 @@ fn next_source(track: &mut LoadedTrack, master: f32, sv: StemVolumes) -> Input {
                 (vocals, master * sv.vocals),
                 (accompaniment, master * accomp),
             ],
-            track.render_frame,
+            source_frame,
         ),
         Some(LoadedStems::FourStem(set)) => mix_decoded(
             &[
@@ -165,8 +168,8 @@ fn next_source(track: &mut LoadedTrack, master: f32, sv: StemVolumes) -> Input {
                 (&set.bass, master * sv.bass),
                 (&set.other, master * sv.other),
             ],
-            track.render_frame,
+            source_frame,
         ),
-        None => mix_decoded(&[(&track.original_audio, master)], track.render_frame),
+        None => mix_decoded(&[(&track.original_audio, master)], source_frame),
     }
 }

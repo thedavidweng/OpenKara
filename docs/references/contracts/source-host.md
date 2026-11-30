@@ -438,7 +438,9 @@ streams to a temporary file and atomically publishes the destination.
 The consumer supplies its work token. Cancellation interrupts DNS resolution,
 connection, redirects, and body reads before the consumer releases its work lease.
 `open_media` preserves HTTP status, including 403 and 410. A known expired
-RFC 3339 `expires_at` returns `media_expired` before a request. Preview uses
+RFC 3339 `expires_at` returns `media_expired` before a request. Descriptor
+validation rejects a non-null `expires_at` that is not RFC 3339 with
+`invalid_resource`. Preview uses
 these signals for its existing bounded descriptor refresh. File downloads and
 artwork reject unsuccessful responses.
 

@@ -72,13 +72,17 @@ pub(super) fn start(
 }
 
 fn install(ctx: &PreviewContext, resolved: ResolvedMultitrack) -> Result<(), PlaybackError> {
+    if !ctx.is_active() {
+        return Ok(());
+    }
     let root = ctx.state.shell.app_data_dir.join(PREVIEW_CACHE_DIR);
     let internal =
         |error: io::Error| PlaybackError::Internal(format!("preview cache unavailable: {error}"));
-    std::fs::create_dir_all(&root).map_err(internal)?;
-    remove_stale_sessions(&root);
-    let session =
-        MuxSession::new(&root, ctx.request.id(), &resolved.stems, ctx.alive()).map_err(internal)?;
+    let Some(session) =
+        open_session(&root, ctx.request.id(), &resolved.stems, ctx.alive()).map_err(internal)?
+    else {
+        return Ok(());
+    };
     let demuxer = MuxDemuxer::new(Arc::clone(&session)).map_err(internal)?;
     let sources = session.sources().map_err(internal)?;
 
@@ -156,7 +160,24 @@ fn install(ctx: &PreviewContext, resolved: ResolvedMultitrack) -> Result<(), Pla
     Ok(())
 }
 
-fn remove_stale_sessions(root: &Path) {
+fn open_session(
+    root: &Path,
+    request_id: u64,
+    specs: &[PreviewStemSpec],
+    alive: Alive,
+) -> io::Result<Option<Arc<MuxSession>>> {
+    static ORPHAN_SWEEP: std::sync::Once = std::sync::Once::new();
+    // Earlier processes can leave session directories behind. Sweeping only
+    // before this process creates its first session never touches a live one.
+    ORPHAN_SWEEP.call_once(|| remove_orphan_sessions(root));
+    if !alive() {
+        return Ok(None);
+    }
+    std::fs::create_dir_all(root)?;
+    MuxSession::new(root, request_id, specs, alive).map(Some)
+}
+
+fn remove_orphan_sessions(root: &Path) {
     let Ok(entries) = std::fs::read_dir(root) else {
         return;
     };
