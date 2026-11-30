@@ -6,6 +6,8 @@ mod pitch_tempo_render;
 #[cfg(test)]
 mod pitch_tempo_tests;
 mod resampler_cache;
+#[cfg(test)]
+mod transport_tests;
 
 pub use resampler_cache::ResamplerCache;
 
@@ -137,7 +139,7 @@ pub fn render_output_buffer(
     playback.finalize_fade_if_complete();
 
     if resampler_cache.dsp_revision != playback.dsp_revision {
-        resampler_cache.pitch_tempo.reset();
+        resampler_cache.reset_dsp_state();
         resampler_cache.dsp_revision = playback.dsp_revision;
     }
     if playback.pitch_semitones != 0

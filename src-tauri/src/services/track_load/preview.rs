@@ -598,6 +598,12 @@ mod tests {
             .expect("pipeline");
         assert_eq!(pipeline.metadata.sample_rate_hz, 44_100);
         assert_eq!(pipeline.metadata.channels, 2);
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        while !pipeline.track.consumers().iter().all(|c| c.is_eof()) {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        drop(pipeline.track);
         pipeline
             .decode_handle
             .join()

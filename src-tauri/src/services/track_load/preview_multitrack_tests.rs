@@ -415,6 +415,12 @@ fn dynamic_decoders_run_beside_a_resuming_download() {
     let stems =
         dynamic_stems::spawn_dynamic_stem_decoders(channels).expect("probe while downloading");
     assert!(matches!(stems.track, StreamingTrack::DynamicStems { .. }));
+    let deadline = std::time::Instant::now() + Duration::from_secs(3);
+    while !stems.track.consumers().iter().all(|c| c.is_eof()) {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    drop(stems.track);
     for handle in stems.decode_handles {
         handle.join().expect("thread").expect("decoded every byte");
     }

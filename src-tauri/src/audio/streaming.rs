@@ -22,6 +22,10 @@ use symphonia::core::{
 use super::decode::DecodeError;
 use super::dynamic_stems::PreviewStemChannel;
 
+#[cfg(test)]
+#[path = "streaming_transport_tests.rs"]
+mod transport_tests;
+
 #[derive(Debug, Clone)]
 pub struct ProxyConfig {
     pub enabled: bool,
@@ -82,7 +86,11 @@ fn resample_interleaved(
     out
 }
 
-pub struct SeekTarget(AtomicI64);
+pub struct SeekTarget {
+    target: AtomicI64,
+    pending_id: AtomicU64,
+    acked_id: AtomicU64,
+}
 
 impl Default for SeekTarget {
     fn default() -> Self {
@@ -94,22 +102,57 @@ impl SeekTarget {
     pub const NONE: i64 = -1;
 
     pub fn new() -> Self {
-        Self(AtomicI64::new(Self::NONE))
+        Self {
+            target: AtomicI64::new(Self::NONE),
+            pending_id: AtomicU64::new(0),
+            acked_id: AtomicU64::new(0),
+        }
     }
 
-    pub fn load(&self, order: Ordering) -> i64 {
-        self.0.load(order)
+    pub fn load(&self, _order: Ordering) -> i64 {
+        self.pending_request()
+            .map_or(Self::NONE, |(_, target)| target)
     }
 
-    pub fn store(&self, val: i64, order: Ordering) {
-        self.0.store(val, order);
+    pub fn store(&self, val: i64, _order: Ordering) {
+        // PlaybackController serializes request writers. Odd IDs mark publication
+        // in progress so the decoder cannot pair a new target with an old ID.
+        assert!(val >= 0);
+        self.pending_id.fetch_add(1, Ordering::AcqRel);
+        self.target.store(val, Ordering::Release);
+        self.pending_id.fetch_add(1, Ordering::Release);
+    }
+
+    fn seek_pending(&self) -> bool {
+        self.pending_id.load(Ordering::Acquire) != self.acked_id.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn pending_request(&self) -> Option<(u64, i64)> {
+        loop {
+            let id = self.pending_id.load(Ordering::Acquire);
+            if id == self.acked_id.load(Ordering::Acquire) {
+                return None;
+            }
+            if id % 2 != 0 {
+                std::hint::spin_loop();
+                continue;
+            }
+            let target = self.target.load(Ordering::Acquire);
+            if self.pending_id.load(Ordering::Acquire) == id {
+                return Some((id, target));
+            }
+        }
+    }
+
+    pub(crate) fn acknowledge(&self, id: u64) {
+        self.acked_id.store(id, Ordering::Release);
     }
 }
 
 impl std::fmt::Debug for SeekTarget {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SeekTarget")
-            .field("target", &self.0.load(Ordering::Relaxed))
+            .field("target", &self.load(Ordering::Acquire))
             .finish()
     }
 }
@@ -173,11 +216,11 @@ impl AudioConsumer {
     }
 
     fn seek_pending(&self) -> bool {
-        self.seek_target.load(Ordering::Acquire) != SeekTarget::NONE || self.needs_flush()
+        self.seek_target.seek_pending() || self.needs_flush()
     }
 
     pub fn is_eof(&self) -> bool {
-        self.is_eof.load(Ordering::Relaxed)
+        self.is_eof.load(Ordering::Acquire)
     }
 
     /// Uses Acquire to pair with the producer's Release store in signal_flush,
@@ -239,7 +282,7 @@ impl AudioProducer {
     }
 
     pub fn set_eof(&self) {
-        self.is_eof.store(true, Ordering::Relaxed);
+        self.is_eof.store(true, Ordering::Release);
     }
 
     pub fn signal_flush(&self) {
@@ -339,7 +382,8 @@ impl StreamingTrack {
     }
 
     pub fn all_eof_and_drained(&self) -> bool {
-        let drained = |c: &AudioConsumer| c.is_eof() && c.available_samples() == 0;
+        let drained =
+            |c: &AudioConsumer| !c.seek_pending() && c.is_eof() && c.available_samples() == 0;
         match self {
             Self::Single { consumer } => drained(consumer),
             Self::TwoStem {
@@ -940,8 +984,11 @@ fn run_decode_loop(
     let mut skip_until_frame = None;
 
     loop {
-        let target = seek_target.load(Ordering::Relaxed);
-        if target != SeekTarget::NONE {
+        if !prod.prod.read_is_held() {
+            return Ok(());
+        }
+        if let Some((request_id, target)) = seek_target.pending_request() {
+            prod.is_eof.store(false, Ordering::Release);
             let seek_rate = if proxy.enabled && proxy.target_sample_rate_hz > 0 {
                 proxy.target_sample_rate_hz
             } else {
@@ -965,13 +1012,13 @@ fn run_decode_loop(
                     skip_until_frame = Some(source_frame);
                     decoder.reset();
                     prod.signal_flush();
-                    seek_target.store(SeekTarget::NONE, Ordering::Release);
+                    seek_target.acknowledge(request_id);
                 }
                 Err(_) => {
                     let reopened = reopen_for_seek(format, time, label);
                     decoder.reset();
                     prod.signal_flush();
-                    seek_target.store(SeekTarget::NONE, Ordering::Release);
+                    seek_target.acknowledge(request_id);
                     let opened = reopened?;
                     format = opened.format;
                     decoder = opened.decoder;
@@ -984,7 +1031,13 @@ fn run_decode_loop(
 
         let packet = match format.next_packet() {
             Ok(Some(packet)) => packet,
-            Ok(None) => break,
+            Ok(None) => {
+                prod.set_eof();
+                while !seek_target.seek_pending() && prod.prod.read_is_held() {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                continue;
+            }
             Err(SymphoniaError::ResetRequired) => {
                 return Err(DecodeError::ResetNotSupported);
             }
@@ -1046,7 +1099,7 @@ fn run_decode_loop(
 
         let mut offset = 0;
         while offset < push_samples.len() {
-            if seek_target.load(Ordering::Acquire) != SeekTarget::NONE {
+            if seek_target.seek_pending() {
                 break;
             }
             if !prod.prod.read_is_held() {
@@ -1064,9 +1117,6 @@ fn run_decode_loop(
             offset += pushed;
         }
     }
-
-    prod.set_eof();
-    Ok(())
 }
 
 fn reopen_for_seek(
@@ -1100,6 +1150,17 @@ fn reopen_for_seek(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn wait_for_eof(consumer: &AudioConsumer) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while !consumer.is_eof() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "decoder did not reach EOF"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
 
     #[test]
     fn ring_capacity_matches_target_duration() {
@@ -1191,11 +1252,7 @@ mod tests {
             .expect("WAV should have duration from container");
         assert!((999..=1_001).contains(&duration));
 
-        handle
-            .join()
-            .expect("decode thread should not panic")
-            .expect("decode should succeed");
-
+        wait_for_eof(&consumer);
         assert_eq!(consumer.available_samples(), 88_200);
         assert_eq!(consumer.available_ms(), 1000);
 
@@ -1206,6 +1263,8 @@ mod tests {
             output.iter().any(|s| *s != 0.0),
             "decoded samples should not all be zero"
         );
+        drop(consumer);
+        handle.join().unwrap().unwrap();
     }
 
     #[test]
@@ -1239,12 +1298,10 @@ mod tests {
 
         assert!(!consumer.is_eof());
 
-        handle
-            .join()
-            .expect("decode thread should not panic")
-            .expect("decode should succeed");
-
+        wait_for_eof(&consumer);
         assert!(consumer.is_eof());
+        drop(consumer);
+        handle.join().unwrap().unwrap();
     }
 
     #[test]
@@ -1339,10 +1396,7 @@ mod tests {
         let (mut consumer, _, handle) =
             spawn_decode_producer(&path).expect("spawn_decode_producer should succeed for m4a");
 
-        handle
-            .join()
-            .expect("decode thread should not panic")
-            .expect("decode should succeed for m4a");
+        wait_for_eof(&consumer);
 
         assert!(
             consumer.available_samples() > 0,
@@ -1356,6 +1410,8 @@ mod tests {
             output.iter().any(|s| *s != 0.0),
             "decoded m4a samples should not all be zero"
         );
+        drop(consumer);
+        handle.join().unwrap().unwrap();
     }
 
     #[test]
@@ -1372,6 +1428,7 @@ mod tests {
         let (consumer, metadata, handle) =
             spawn_decode_producer(&path).expect("spawn_decode_producer should succeed for m4a");
 
+        wait_for_eof(&consumer);
         let mut controller = crate::audio::playback::PlaybackController::default();
         controller.start_track_streaming(
             "test-m4a".to_owned(),
@@ -1381,11 +1438,6 @@ mod tests {
             StreamingTrack::Single { consumer },
             0,
         );
-
-        handle
-            .join()
-            .expect("decode thread should not panic")
-            .expect("decode should succeed");
 
         let device_rate = metadata.sample_rate_hz;
         let device_channels = 2;
@@ -1418,6 +1470,8 @@ mod tests {
             output.iter().any(|s| *s != 0.0),
             "rendered m4a audio should contain non-zero samples"
         );
+        drop(controller);
+        handle.join().unwrap().unwrap();
     }
 
     #[test]
@@ -1434,6 +1488,7 @@ mod tests {
         let (consumer, metadata, handle) =
             spawn_decode_producer(&path).expect("spawn_decode_producer should succeed");
 
+        wait_for_eof(&consumer);
         let mut controller = crate::audio::playback::PlaybackController::default();
         controller.start_track_streaming(
             "test-m4a-loop".to_owned(),
@@ -1443,8 +1498,6 @@ mod tests {
             StreamingTrack::Single { consumer },
             0,
         );
-
-        handle.join().expect("thread join").expect("decode ok");
 
         let device_rate = metadata.sample_rate_hz;
         let device_channels = 2;
@@ -1496,6 +1549,8 @@ mod tests {
             final_snapshot.position_ms > 0,
             "position should have advanced from 0"
         );
+        drop(controller);
+        handle.join().unwrap().unwrap();
     }
 
     #[test]
@@ -1525,17 +1580,17 @@ mod tests {
             assert_eq!(meta.channels, 2);
         }
 
-        for handle in result.decode_handles {
-            handle
-                .join()
-                .expect("decode thread should not panic")
-                .expect("decode should succeed");
-        }
-
+        wait_for_eof(&vocals);
+        wait_for_eof(&accompaniment);
         assert_eq!(vocals.available_samples(), 88_200);
         assert_eq!(accompaniment.available_samples(), 88_200);
         assert!(vocals.is_eof());
         assert!(accompaniment.is_eof());
+        drop(vocals);
+        drop(accompaniment);
+        for handle in result.decode_handles {
+            handle.join().unwrap().unwrap();
+        }
     }
 
     #[test]
@@ -1549,15 +1604,8 @@ mod tests {
             .join("audio")
             .join("fixture.wav");
 
-        let (consumer, metadata, handle) =
-            spawn_decode_producer(&path).expect("spawn_decode_producer should succeed");
-
-        handle
-            .join()
-            .expect("decode thread should not panic")
-            .expect("decode should succeed");
-
-        assert_eq!(consumer.available_samples(), 88_200);
+        let metadata = probe_stream_metadata(&path).unwrap();
+        let (_producer, consumer) = create_stream_pair(metadata.sample_rate_hz, metadata.channels);
 
         let seek_target = consumer.seek_target();
         assert_eq!(seek_target.load(Ordering::Relaxed), SeekTarget::NONE);
@@ -1634,16 +1682,14 @@ mod tests {
         assert_eq!(metadata.sample_rate_hz, 44_100);
         assert_eq!(metadata.channels, 2);
 
-        handle
-            .join()
-            .expect("thread should not panic")
-            .expect("decode should succeed");
-
+        wait_for_eof(&consumer);
         assert_eq!(consumer.sample_rate_hz, 22_050);
         assert_eq!(consumer.channels, 1);
 
         assert_eq!(consumer.available_samples(), 22_050);
         assert_eq!(consumer.available_ms(), 1000);
+        drop(consumer);
+        handle.join().unwrap().unwrap();
     }
 
     #[test]
@@ -1676,7 +1722,9 @@ mod tests {
             decode_into_producer(&path_buf, &mut prod, sr, ch, &proxy_clone)
         });
 
-        while !handle.is_finished() {
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while !cons.is_eof() {
+            assert!(std::time::Instant::now() < deadline);
             if cons.needs_flush() {
                 cons.acknowledge_flush();
             }
@@ -1686,17 +1734,14 @@ mod tests {
             cons.acknowledge_flush();
         }
 
-        handle
-            .join()
-            .expect("decode thread should not panic")
-            .expect("decode should succeed");
-
         let available_ms = cons.available_ms();
         assert!(
             (450..=550).contains(&available_ms),
             "expected ~500ms after seeking halfway into 1000ms fixture, got {available_ms}ms (samples: {})",
             cons.available_samples()
         );
+        drop(cons);
+        handle.join().unwrap().unwrap();
     }
 
     #[test]
@@ -1724,13 +1769,11 @@ mod tests {
         )
         .expect("spawn should succeed");
 
-        handle
-            .join()
-            .expect("thread should not panic")
-            .expect("decode should succeed");
-
+        wait_for_eof(&consumer);
         assert_eq!(consumer.available_samples(), 88_200);
         assert_eq!(consumer.available_ms(), 1_000);
+        drop(consumer);
+        handle.join().unwrap().unwrap();
     }
 
     #[test]

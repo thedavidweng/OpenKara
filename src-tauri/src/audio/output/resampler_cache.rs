@@ -1,4 +1,4 @@
-use rubato::{Async, FixedAsync, SincInterpolationParameters, SincInterpolationType};
+use rubato::{Async, FixedAsync, Resampler, SincInterpolationParameters, SincInterpolationType};
 use std::collections::HashMap;
 
 #[derive(Default)]
@@ -25,6 +25,13 @@ impl ResamplerCache {
 
     pub fn clear(&mut self) {
         self.cache.clear();
+    }
+
+    pub(super) fn reset_dsp_state(&mut self) {
+        self.pitch_tempo.reset();
+        for entry in self.cache.values_mut() {
+            entry.resampler.reset();
+        }
     }
 
     pub fn swap(&mut self, other: &mut ResamplerCache) {

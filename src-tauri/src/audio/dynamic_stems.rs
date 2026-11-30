@@ -314,10 +314,8 @@ mod tests {
             // One producer completes its seek while the others still hold old audio.
             producer.signal_flush();
             assert_eq!(render(&mut controller), 0);
-            producer.seek_target().store(
-                crate::audio::streaming::SeekTarget::NONE,
-                std::sync::atomic::Ordering::Release,
-            );
+            let (id, _) = producer.seek_target().pending_request().unwrap();
+            producer.seek_target().acknowledge(id);
             fill(producer, FULL);
             if index < 2 {
                 let before = available(&mut controller);
@@ -346,10 +344,8 @@ mod tests {
             producer.set_eof();
             assert!(!consumer.is_above_high_water(), "EOF must not bypass seek");
             producer.signal_flush();
-            consumer.seek_target().store(
-                crate::audio::streaming::SeekTarget::NONE,
-                std::sync::atomic::Ordering::Release,
-            );
+            let (id, _) = consumer.seek_target().pending_request().unwrap();
+            consumer.seek_target().acknowledge(id);
             assert!(
                 !consumer.is_above_high_water(),
                 "flush must not bypass seek"
@@ -427,7 +423,7 @@ mod tests {
         .unwrap();
         let mut controller = PlaybackController::default();
         controller.start_track_streaming("seek-test".into(), RATE, 2, 12_000, result.track, 0);
-        for target_ms in [5001, 1003, 7007] {
+        for targets in [&[5001][..], &[5001, 1003], &[7007, 1003, 7007]] {
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
             while available(&mut controller)
                 .iter()
@@ -436,7 +432,28 @@ mod tests {
                 assert!(std::time::Instant::now() < deadline);
                 std::thread::sleep(std::time::Duration::from_millis(1));
             }
-            controller.seek(target_ms, 0).unwrap();
+            controller.seek(targets[0], 0).unwrap();
+            if targets.len() > 1 {
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+                while !controller
+                    .current_track
+                    .as_ref()
+                    .unwrap()
+                    .streaming
+                    .as_ref()
+                    .unwrap()
+                    .consumers()
+                    .iter()
+                    .all(|c| c.needs_flush())
+                {
+                    assert!(std::time::Instant::now() < deadline);
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                for target in &targets[1..] {
+                    controller.seek(*target, 0).unwrap();
+                }
+            }
+            let target_ms = *targets.last().unwrap();
             // Let signal_flush time out before the callback acknowledges it.
             std::thread::sleep(std::time::Duration::from_millis(150));
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
@@ -537,8 +554,10 @@ mod tests {
             })
             .collect();
         let result = spawn_dynamic_stem_decoders(sources).expect("spawn");
-        for handle in result.decode_handles {
-            handle.join().expect("thread").expect("decode");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while !result.track.consumers().iter().all(|c| c.is_eof()) {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
         }
         assert_eq!(result.metadata.sample_rate_hz, 44_100);
         let StreamingTrack::DynamicStems {
@@ -550,6 +569,10 @@ mod tests {
         };
         assert_eq!(channels.len(), 3);
         assert!(consumers.iter().all(|c| c.available_samples() == FULL));
+        drop(consumers);
+        for handle in result.decode_handles {
+            handle.join().expect("thread").expect("decode");
+        }
     }
 
     #[test]
