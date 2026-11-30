@@ -738,6 +738,7 @@ fn plain_text_to_lines(text: &str) -> Vec<LyricLine> {
             bg_words: None,
             section: None,
             roman: None,
+            agent: None,
         })
         .collect()
 }

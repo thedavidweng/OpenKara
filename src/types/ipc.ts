@@ -747,6 +747,7 @@ export interface TrackTransitionedEvent {
   transition_serial: number;
   from_song_id: string;
   to_song_id: string;
+  state: PlaybackStateSnapshot;
 }
 
 export interface AudioPeakSnapshot {
@@ -936,6 +937,11 @@ export interface LyricLine {
   bg_words: WordToken[] | null;
   section: string | null;
   roman: string | null;
+  agent?: {
+    id: string;
+    label: string | null;
+    slot: "Singer1" | "Singer2" | "Group" | "Other";
+  } | null;
 }
 
 export interface LyricsPayload {

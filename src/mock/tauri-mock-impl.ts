@@ -1,5 +1,6 @@
 import type { InvokeCommand } from "@/lib/tauri/invoke";
 import type {
+  LyricLine,
   MarketPackage,
   RegistryStatus,
   RetiredSource,
@@ -89,14 +90,7 @@ export interface MockSong {
 
 export interface MockLyrics {
   raw_lrc: string;
-  lines: Array<{
-    time_ms: number;
-    text: string;
-    words: unknown;
-    bg_words: unknown;
-    section: unknown;
-    roman: unknown;
-  }>;
+  lines: LyricLine[];
   offset_ms: number;
   source: string;
 }
@@ -1182,7 +1176,12 @@ export function createTauriMock(data: any): TauriMockResult {
     set_preview_stem_state: (args: any) => {
       const stems = (currentPlaybackSnapshot as any).preview_stems ?? [];
       if (!stems.some((stem: any) => stem.id === args?.stemId)) {
-        throw new Error(`no preview stem named ${args?.stemId}`);
+        throw {
+          code: "invalid_playback_state",
+          message: `no preview stem named ${args?.stemId}`,
+          retryable: false,
+          fallback: "keep_current_state",
+        };
       }
       currentPlaybackSnapshot = {
         ...currentPlaybackSnapshot,

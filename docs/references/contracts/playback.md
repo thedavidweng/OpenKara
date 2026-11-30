@@ -22,8 +22,8 @@
 9. `get_audio_peaks() -> AudioPeakSnapshot` — 只读命令，拷贝 lock-free peak ring 快照（不持 playback mutex）
 10. `set_preload_candidate(song_id: Option<String>) -> ()` — #88 无缝播放预加载命令（见下）
 11. `playback-position` 事件 payload 为 `{ ms: u64, transport_generation: u64, snapshot: PlaybackStateSnapshot }`
-12. `track-transitioned` 事件 payload 为 `{ transitionSerial: u64, preloadGeneration: u64, fromSongId: String, toSongId: String, state: PlaybackStateSnapshot }` — #88/#89 无缝换轨通知（见下）
-13. `playback-ended` 事件 payload 为 `{ songId: String }` — 播放结束通知（见下）
+12. `track-transitioned` 事件 payload 为 `{ transition_serial: u64, from_song_id: String, to_song_id: String, state: PlaybackStateSnapshot }` — #88/#89 无缝换轨通知（见下）
+13. `playback-ended` 事件 payload 为 `{ song_id: String }` — 播放结束通知（见下）
 14. `get_waveform(hash: String, buckets: Option<usize>) -> Vec<f32>` — #90 波形 seekbar 命令（见下）
 
 ### Online Preview
@@ -418,7 +418,23 @@ playing ↔ playing（pause/resume，通过 isPlaying 区分）
 {
   "transition_serial": 1,
   "from_song_id": "sha256 hash string",
-  "to_song_id": "sha256 hash string"
+  "to_song_id": "sha256 hash string",
+  "state": {
+    "state": "playing",
+    "is_playing": true,
+    "position_ms": 0,
+    "duration_ms": 180000,
+    "song_id": "sha256 hash string",
+    "transport_generation": 2,
+    "buffered_ms": 180000,
+    "volume": 1.0,
+    "stem_volumes": { "vocals": 1.0, "drums": 1.0, "bass": 1.0, "other": 1.0 },
+    "has_stems": false,
+    "stem_mode": null,
+    "preview_stems": [],
+    "pitch_semitones": 0,
+    "tempo_rate": 1.0
+  }
 }
 ```
 

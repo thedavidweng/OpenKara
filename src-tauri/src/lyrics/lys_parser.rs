@@ -88,6 +88,7 @@ pub fn parse_lys(lys: &str) -> Result<Vec<LyricLine>> {
             bg_words,
             section: None,
             roman: None,
+            agent: None,
         });
     }
 

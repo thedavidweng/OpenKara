@@ -322,6 +322,7 @@ describe("playback event modules", () => {
       transition_serial: 1,
       from_song_id: "song-a",
       to_song_id: "song-b",
+      state: playbackSnapshot("song-b"),
     });
 
     expect(onTrackTransitioned).toHaveBeenCalledWith("song-a", "song-b");

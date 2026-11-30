@@ -250,14 +250,39 @@ Probe-fresh upgrade is `NotApplicable`: persist unchanged, no publish. Command s
 
 ### Shared type: `LyricLine`
 
-| Field      | Type                     | Notes                                       |
-| ---------- | ------------------------ | ------------------------------------------- |
-| `time_ms`  | `u64`                    | 行起始时间，单位毫秒                        |
-| `text`     | `String`                 | 当前时间戳对应显示的主歌词文本              |
-| `words`    | `Option<Vec<WordToken>>` | 主唱逐词 timing；LRC/plain line 可为 `null` |
-| `bg_words` | `Option<Vec<WordToken>>` | 背景人声逐词 timing；无背景人声时为 `null`  |
-| `section`  | `Option<String>`         | TTML section/song-part，例如 verse/chorus   |
-| `roman`    | `Option<String>`         | Supplied Romanization; absent when `null`   |
+| Field      | Type                     | Notes                                                                     |
+| ---------- | ------------------------ | ------------------------------------------------------------------------- |
+| `time_ms`  | `u64`                    | 行起始时间，单位毫秒                                                      |
+| `text`     | `String`                 | 当前时间戳对应显示的主歌词文本                                            |
+| `words`    | `Option<Vec<WordToken>>` | 主唱逐词 timing；LRC/plain line 可为 `null`                               |
+| `bg_words` | `Option<Vec<WordToken>>` | 背景人声逐词 timing；无背景人声时为 `null`                                |
+| `section`  | `Option<String>`         | TTML section/song-part，例如 verse/chorus                                 |
+| `roman`    | `Option<String>`         | Supplied Romanization; absent when `null`                                 |
+| `agent`    | `Option<LyricAgent>`     | TTML singer identity; omit when absent. Old payloads can omit this field. |
+
+### Shared type: `LyricAgent`
+
+| Field   | Type                                   | Notes                                                                  |
+| ------- | -------------------------------------- | ---------------------------------------------------------------------- |
+| `id`    | `String`                               | Agent reference id. Multiple ids use one ASCII space as the separator. |
+| `label` | `Option<String>`                       | First nonempty `ttm:name`, or `null`.                                  |
+| `slot`  | `Singer1 \| Singer2 \| Group \| Other` | Case-sensitive serialized value.                                       |
+
+The TTML parser reads `ttm:agent` declarations and `p` agent references.
+Metadata namespace prefixes can differ from `ttm`.
+The first two `type="person"` declarations select `Singer1` and `Singer2`.
+Later persons select `Other`. Line order and timestamps do not change these slots.
+A `type="group"` declaration selects `Group`. Other types select `Other`.
+An unnamed agent keeps a `null` label.
+An undeclared reference keeps its id, a `null` label, and the `Other` slot.
+
+A space-separated reference list selects `Group` when it has two or more
+distinct ids. Repeated ids count once. The parser keeps reference order.
+If each referenced agent has a label, the group label joins them with `/`.
+The separator has one space on each side.
+Otherwise, the group label is `null`. Empty references omit `agent`.
+Word timings, `bg_words` (`x-bg`), `roman` (`x-roman`), and section metadata
+do not depend on agent references. Agent-free documents keep their existing output.
 
 ### Shared type: `WordToken`
 

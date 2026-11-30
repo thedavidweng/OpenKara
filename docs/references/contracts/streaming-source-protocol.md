@@ -405,6 +405,7 @@ inside one call and its deadline.
 | Error code                | Meaning / host action                                                                      |
 | ------------------------- | ------------------------------------------------------------------------------------------ |
 | `invalid_request`         | Bad params; do not retry unchanged.                                                        |
+| `invalid_resource`        | Invalid resource or multitrack descriptor; do not retry unchanged.                         |
 | `incompatible_plugin`     | No compatible protocol, or identity mismatch; update required.                             |
 | `unsupported_operation`   | Missing capability or wrong auth flow; the host removes the unavailable action.            |
 | `authentication_required` | Sign in for this operation.                                                                |

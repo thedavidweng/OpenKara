@@ -6,6 +6,10 @@ use quick_xml::Reader;
 
 use super::parser::{LyricLine, WordToken};
 
+#[cfg(test)]
+#[path = "ttml_agent_tests.rs"]
+mod agent_tests;
+
 fn local_tag_name(tag: &str) -> &str {
     tag.rsplit_once(':').map(|(_, local)| local).unwrap_or(tag)
 }
@@ -19,7 +23,7 @@ fn lang_is_latn(lang: &str) -> bool {
         .any(|part| part.eq_ignore_ascii_case("Latn"))
 }
 
-fn nonempty_trimmed(text: &str) -> Option<String> {
+pub(super) fn nonempty_trimmed(text: &str) -> Option<String> {
     let trimmed = text.trim();
     if trimmed.is_empty() {
         None
@@ -60,7 +64,7 @@ fn joined_word_romans(words: &[WordToken]) -> Option<String> {
     Some(parts.join(" "))
 }
 
-fn attr_key_matches(key: &str, local: &str) -> bool {
+pub(super) fn attr_key_matches(key: &str, local: &str) -> bool {
     key == local
         || key
             .strip_suffix(local)
@@ -236,6 +240,8 @@ pub fn parse_ttml(ttml: &str) -> Result<Vec<LyricLine>> {
     let mut line_timing_mode = false;
     let mut div_context_stack: Vec<(Option<String>, bool)> = Vec::new();
     let mut sidecar = TransliterationSidecar::default();
+    let mut agents = super::ttml_agents::Agents::default();
+    let mut p_agent = None;
 
     let mut p_begin: Option<u64> = None;
     let mut p_end: Option<u64> = None;
@@ -256,6 +262,7 @@ pub fn parse_ttml(ttml: &str) -> Result<Vec<LyricLine>> {
         match reader.read_event() {
             Ok(Event::Start(e)) => {
                 let tag_str = e.name().into_inner();
+                agents.on_start(local_tag_name(tag_str), &e);
 
                 match tag_str {
                     "body" => {
@@ -289,6 +296,7 @@ pub fn parse_ttml(ttml: &str) -> Result<Vec<LyricLine>> {
                         p_begin = None;
                         p_end = None;
                         p_key = None;
+                        p_agent = None;
                         words.clear();
                         word_has_explicit_end.clear();
                         bg_words.clear();
@@ -307,6 +315,9 @@ pub fn parse_ttml(ttml: &str) -> Result<Vec<LyricLine>> {
                             }
                             if attr_key_matches(key, "key") {
                                 p_key = nonempty_trimmed(&val);
+                            }
+                            if attr_key_matches(key, "agent") {
+                                p_agent = agents.resolve(&val);
                             }
                             if attr_key_matches(key, "timing") {
                                 if val.as_ref() == "Line" {
@@ -370,6 +381,7 @@ pub fn parse_ttml(ttml: &str) -> Result<Vec<LyricLine>> {
                 }
 
                 sidecar.push_text(&text, in_bg_span);
+                agents.push_text(&text);
 
                 if !in_p {
                     continue;
@@ -426,6 +438,7 @@ pub fn parse_ttml(ttml: &str) -> Result<Vec<LyricLine>> {
             }
             Ok(Event::End(e)) => {
                 let tag_str = e.name().into_inner();
+                agents.on_end(local_tag_name(tag_str));
 
                 match tag_str {
                     "p" => {
@@ -458,6 +471,7 @@ pub fn parse_ttml(ttml: &str) -> Result<Vec<LyricLine>> {
                                         section: current_section.clone(),
                                         roman: nonempty_trimmed(&roman_buf)
                                             .or_else(|| joined_word_romans(&words)),
+                                        agent: p_agent.take(),
                                     });
                                     line_keys.push(p_key.take());
                                 }
@@ -507,6 +521,15 @@ pub fn parse_ttml(ttml: &str) -> Result<Vec<LyricLine>> {
                         sidecar.on_end(local_tag_name(tag_str));
                     }
                 }
+            }
+            Ok(Event::Empty(e)) => {
+                let local = local_tag_name(e.name().into_inner());
+                agents.on_start(local, &e);
+                agents.on_end(local);
+            }
+            Ok(Event::CData(e)) => agents.push_text(&e),
+            Ok(Event::GeneralRef(e)) => {
+                agents.push_reference(e.as_ref())?;
             }
             Ok(Event::Eof) => break,
             Err(e) => bail!("TTML parse error: {e}"),
