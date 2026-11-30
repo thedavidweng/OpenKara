@@ -23,13 +23,15 @@ struct AuthenticationWork {
     web: bool,
 }
 
-pub(crate) fn app_data_dir(app: &AppHandle) -> CommandResult<std::path::PathBuf> {
+pub(crate) fn app_data_dir<R: tauri::Runtime>(
+    app: &AppHandle<R>,
+) -> CommandResult<std::path::PathBuf> {
     app.path()
         .app_data_dir()
         .map_err(|_| internal_error("could not get application data directory"))
 }
-pub(crate) fn source(
-    app: &AppHandle,
+pub(crate) fn source<R: tauri::Runtime>(
+    app: &AppHandle<R>,
     source_id: &str,
 ) -> CommandResult<catalog::PluginStreamingSource> {
     catalog::PluginStreamingSource::open(
@@ -69,8 +71,8 @@ async fn blocking<T: Send + 'static>(
         .await
         .map_err(|_| internal_error("source operation failed"))?
 }
-pub(crate) fn resolve_streaming_preview(
-    app: &AppHandle,
+pub(crate) fn resolve_streaming_preview<R: tauri::Runtime>(
+    app: &AppHandle<R>,
     source_id: &str,
     remote_id: &str,
     cancellation: Cancellation,

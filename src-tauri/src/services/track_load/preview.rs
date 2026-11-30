@@ -34,19 +34,22 @@ use std::{
     sync::{mpsc, Arc},
     time::Duration,
 };
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 #[path = "preview_multitrack.rs"]
 mod multitrack;
+
+#[cfg(test)]
+#[path = "preview_lifecycle_tests.rs"]
+mod preview_multitrack_tests;
 
 const PREVIEW_CACHE_DIR: &str = "preview-cache";
 /// Longest wait for the startup buffer before decoding starts anyway.
 const STARTUP_BUFFER_TIMEOUT: Duration = Duration::from_secs(20);
 
-#[derive(Clone)]
-struct PreviewContext {
+struct PreviewContext<R: Runtime = tauri::Wry> {
     state: AppState,
-    app_handle: AppHandle,
+    app_handle: AppHandle<R>,
     request: PlaybackRequest,
     song_id: String,
     source_id: String,
@@ -56,7 +59,23 @@ struct PreviewContext {
     remote_track_id: String,
 }
 
-impl PreviewContext {
+impl<R: Runtime> Clone for PreviewContext<R> {
+    fn clone(&self) -> Self {
+        Self {
+            state: self.state.clone(),
+            app_handle: self.app_handle.clone(),
+            request: self.request.clone(),
+            song_id: self.song_id.clone(),
+            source_id: self.source_id.clone(),
+            host: self.host.clone(),
+            work: self.work.clone(),
+            cancellation: self.cancellation.clone(),
+            remote_track_id: self.remote_track_id.clone(),
+        }
+    }
+}
+
+impl<R: Runtime> PreviewContext<R> {
     fn is_active(&self) -> bool {
         self.request.guard().is_current() && !self.cancellation.is_cancelled()
     }
@@ -162,7 +181,7 @@ pub(crate) fn start(
     Ok(snapshot)
 }
 
-fn run(ctx: &PreviewContext) -> Result<(), PlaybackError> {
+fn run<R: Runtime>(ctx: &PreviewContext<R>) -> Result<(), PlaybackError> {
     if !ctx.is_active() {
         return Ok(());
     }
@@ -223,7 +242,7 @@ fn run(ctx: &PreviewContext) -> Result<(), PlaybackError> {
     Ok(())
 }
 
-fn supervise_preview(ctx: PreviewContext) {
+fn supervise_preview<R: Runtime>(ctx: PreviewContext<R>) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || loop {
         let (snapshot, reached_eof) = match ctx.state.playback.playback.lock() {
             Ok(mut playback) => (playback.snapshot(), playback.current_track_reached_eof()),
@@ -255,15 +274,19 @@ fn supervise_preview(ctx: PreviewContext) {
             return;
         }
         std::thread::sleep(Duration::from_millis(25));
-    });
+    })
 }
 
 /// The current audio URL and container extension for the context's track.
-fn resolve_url(ctx: &PreviewContext) -> Result<(PreviewMedia, String), PlaybackError> {
+fn resolve_url<R: Runtime>(
+    ctx: &PreviewContext<R>,
+) -> Result<(PreviewMedia, String), PlaybackError> {
     stream_media(ctx, resolve_outcome(ctx)?)
 }
 
-fn resolve_outcome(ctx: &PreviewContext) -> Result<StreamingPreviewOutcome, PlaybackError> {
+fn resolve_outcome<R: Runtime>(
+    ctx: &PreviewContext<R>,
+) -> Result<StreamingPreviewOutcome, PlaybackError> {
     resolve_streaming_preview(
         &ctx.app_handle,
         &ctx.source_id,
@@ -273,8 +296,8 @@ fn resolve_outcome(ctx: &PreviewContext) -> Result<StreamingPreviewOutcome, Play
     .map_err(|error| PlaybackError::Internal(error.message))
 }
 
-fn stream_media(
-    ctx: &PreviewContext,
+fn stream_media<R: Runtime>(
+    ctx: &PreviewContext<R>,
     outcome: StreamingPreviewOutcome,
 ) -> Result<(PreviewMedia, String), PlaybackError> {
     match outcome {
@@ -429,8 +452,8 @@ fn open_pipeline(
 /// Watches one preview's fetch thread. The first URL expiry or run of
 /// failures re-resolves the URL once and swaps the source in at the current
 /// position; any later problem is reported and ends the listener.
-fn spawn_fetch_listener(
-    ctx: PreviewContext,
+fn spawn_fetch_listener<R: Runtime>(
+    ctx: PreviewContext<R>,
     cache: Arc<ChunkedCache>,
     fetch_event_rx: mpsc::Receiver<FetchEvent>,
     mut refreshed: bool,
@@ -485,8 +508,8 @@ fn spawn_fetch_listener(
 
 /// Re-resolve the URL and replace the playing source. `None` means the
 /// request was superseded or the track is no longer the active one.
-fn swap_source(
-    ctx: &PreviewContext,
+fn swap_source<R: Runtime>(
+    ctx: &PreviewContext<R>,
     cache: &Arc<ChunkedCache>,
 ) -> Result<Option<mpsc::Receiver<FetchEvent>>, PlaybackError> {
     let position_ms = {
