@@ -252,6 +252,7 @@ describe("playback", () => {
     stem_volumes: { vocals: 1, drums: 1, bass: 1, other: 1 },
     has_stems: false,
     stem_mode: null,
+    preview_stems: [],
   };
 
   test("play invokes play with songId", async () => {
@@ -297,6 +298,16 @@ describe("playback", () => {
       level: 0.3,
     });
     expect(returned).toBe(snapshot);
+  });
+
+  test("setPreviewStemState invokes set_preview_stem_state", async () => {
+    mockInvoke.mockResolvedValueOnce(snapshot);
+    await playback.setPreviewStemState("lead_vocal_0", { muted: true });
+    expect(mockInvoke).toHaveBeenCalledWith("set_preview_stem_state", {
+      stemId: "lead_vocal_0",
+      volume: null,
+      muted: true,
+    });
   });
 
   test("loadStems invokes load_stems", async () => {

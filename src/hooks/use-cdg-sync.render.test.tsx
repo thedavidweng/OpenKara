@@ -93,6 +93,7 @@ function makeSnapshot(
     stem_volumes: {},
     has_stems: false,
     stem_mode: null,
+    preview_stems: [],
     transport_generation: 1,
     ...overrides,
   } as unknown as PlaybackStateSnapshot;

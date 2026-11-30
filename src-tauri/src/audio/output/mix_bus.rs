@@ -334,9 +334,11 @@ fn resample_mix_to_output(
 
 /// Source-domain mix bus: every stem (including muted) pops the same frame
 /// range, then one resample. Prevents inter-stem drift when a stem is muted.
-pub(super) fn render_streaming_mix_bus(
+pub(super) fn render_streaming_mix_bus<
+    C: std::borrow::BorrowMut<crate::audio::streaming::AudioConsumer>,
+>(
     output: &mut [f32],
-    consumers: &mut [&mut crate::audio::streaming::AudioConsumer],
+    consumers: &mut [C],
     gains: &[f32],
     stem_scratch: &mut Vec<f32>,
     mix_scratch: &mut Vec<f32>,
@@ -349,8 +351,8 @@ pub(super) fn render_streaming_mix_bus(
         return (0, 0);
     }
 
-    let src_rate = consumers[0].sample_rate_hz;
-    let src_channels = consumers[0].channels.max(1);
+    let src_rate = consumers[0].borrow().sample_rate_hz;
+    let src_channels = consumers[0].borrow().channels.max(1);
 
     // Shared pop count for every stem this callback.
     let input_needed = if src_rate == device_sample_rate {
@@ -366,7 +368,7 @@ pub(super) fn render_streaming_mix_bus(
 
     let mut budget = input_needed;
     for consumer in consumers.iter() {
-        budget = budget.min(consumer.available_src_frames());
+        budget = budget.min(consumer.borrow().available_src_frames());
     }
 
     if budget == 0 {
@@ -382,7 +384,9 @@ pub(super) fn render_streaming_mix_bus(
         let gain = gains.get(i).copied().unwrap_or(0.0);
 
         // Muted stems still pop so transport stays lockstep.
-        let popped = consumer.pop_samples(&mut stem_scratch[..mix_len]);
+        let popped = consumer
+            .borrow_mut()
+            .pop_samples(&mut stem_scratch[..mix_len]);
         let popped_frames = popped / src_channels;
 
         if gain == 0.0 {

@@ -120,6 +120,24 @@ pub async fn set_stem_volume(
 }
 
 #[tauri::command]
+pub async fn set_preview_stem_state(
+    state: State<'_, AppState>,
+    stem_id: String,
+    volume: Option<f32>,
+    muted: Option<bool>,
+) -> CommandResult<PlaybackStateSnapshot> {
+    send_and_await(state.inner(), |reply| {
+        PlaybackCommand::SetPreviewStemState {
+            stem_id,
+            volume,
+            muted,
+            reply,
+        }
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn load_stems(state: State<'_, AppState>) -> CommandResult<PlaybackStateSnapshot> {
     let background_state = state.inner().clone();
     Ok(tauri::async_runtime::spawn_blocking(move || {

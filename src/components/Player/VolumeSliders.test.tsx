@@ -8,6 +8,7 @@ const { mockPlayerState, mockLibraryState } = vi.hoisted(() => ({
       song_id: "song-1",
       has_stems: true,
       stem_mode: "four_stem",
+      preview_stems: [],
       stem_volumes: {
         vocals: 0.45,
         drums: 0.8,

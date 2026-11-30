@@ -1153,6 +1153,28 @@ export function createTauriMock(data: any): TauriMockResult {
       }
       return clone(currentPlaybackSnapshot);
     },
+    set_preview_stem_state: (args: any) => {
+      const stems = (currentPlaybackSnapshot as any).preview_stems ?? [];
+      if (!stems.some((stem: any) => stem.id === args?.stemId)) {
+        throw new Error(`no preview stem named ${args?.stemId}`);
+      }
+      currentPlaybackSnapshot = {
+        ...currentPlaybackSnapshot,
+        preview_stems: stems.map((stem: any) =>
+          stem.id === args.stemId
+            ? {
+                ...stem,
+                volume:
+                  args.volume == null
+                    ? stem.volume
+                    : Math.min(1, Math.max(0, args.volume)),
+                muted: args.muted ?? stem.muted,
+              }
+            : stem,
+        ),
+      } as typeof currentPlaybackSnapshot;
+      return clone(currentPlaybackSnapshot);
+    },
     load_stems: () => clone(currentPlaybackSnapshot),
 
     fetch_lyrics: (args: any) => {

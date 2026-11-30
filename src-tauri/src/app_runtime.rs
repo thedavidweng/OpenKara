@@ -805,6 +805,7 @@ mod playback_position_emitter_tests {
             stem_volumes: StemVolumes::default(),
             has_stems: false,
             stem_mode: None,
+            preview_stems: Vec::new(),
         }
     }
 

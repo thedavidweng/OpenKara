@@ -706,6 +706,16 @@ export interface StemVolumes {
   other: number;
 }
 
+export type PreviewStemRole = "accompaniment" | "lead_vocal" | "backing_vocal";
+
+export interface PreviewStemChannel {
+  id: string;
+  role: PreviewStemRole;
+  label: string | null;
+  volume: number;
+  muted: boolean;
+}
+
 export interface PlaybackStateSnapshot {
   song_id: string | null;
   transport_generation: number;
@@ -718,6 +728,7 @@ export interface PlaybackStateSnapshot {
   stem_volumes: StemVolumes;
   has_stems: boolean;
   stem_mode: StemMode | null;
+  preview_stems: PreviewStemChannel[];
 }
 
 export interface PlaybackPositionEvent {

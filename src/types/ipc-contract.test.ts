@@ -88,6 +88,13 @@ const PLAYBACK_COMMANDS: CommandContract[] = [
     rustParams: ["stem", "level"],
   },
   {
+    command: "set_preview_stem_state",
+    frontendFile: "src/lib/tauri/playback.ts",
+    frontendFn: "setPreviewStemState",
+    hasArgs: true,
+    rustParams: ["stem_id", "volume", "muted"],
+  },
+  {
     command: "load_stems",
     frontendFile: "src/lib/tauri/playback.ts",
     frontendFn: "loadStems",
@@ -375,6 +382,7 @@ describe("IPC command registry", () => {
       "seek",
       "set_volume",
       "set_stem_volume",
+      "set_preview_stem_state",
       "load_stems",
       "get_playback_state",
       "get_audio_peaks",
@@ -577,6 +585,7 @@ describe("PlaybackStateSnapshot shape matches Rust PlaybackStateSnapshot", () =>
       stem_volumes: { vocals: 1.0, drums: 1.0, bass: 1.0, other: 1.0 },
       has_stems: false,
       stem_mode: null,
+      preview_stems: [],
     };
     assertSnapshotShape(idle);
   });
@@ -594,6 +603,7 @@ describe("PlaybackStateSnapshot shape matches Rust PlaybackStateSnapshot", () =>
       stem_volumes: { vocals: 0.5, drums: 1.0, bass: 1.0, other: 1.0 },
       has_stems: true,
       stem_mode: "two_stem",
+      preview_stems: [],
     };
     assertSnapshotShape(playing);
   });
@@ -611,6 +621,7 @@ describe("PlaybackStateSnapshot shape matches Rust PlaybackStateSnapshot", () =>
       stem_volumes: { vocals: 1.0, drums: 1.0, bass: 1.0, other: 1.0 },
       has_stems: false,
       stem_mode: null,
+      preview_stems: [],
     };
     assertSnapshotShape(loading);
   });
@@ -630,6 +641,7 @@ describe("PlaybackStateSnapshot shape matches Rust PlaybackStateSnapshot", () =>
         stem_volumes: { vocals: 1.0, drums: 1.0, bass: 1.0, other: 1.0 },
         has_stems: false,
         stem_mode: null,
+        preview_stems: [],
       };
       expect(snapshot.state).toBe(state);
     }
@@ -1222,6 +1234,7 @@ describe("Event payload shapes", () => {
         stem_volumes: { vocals: 1.0, drums: 1.0, bass: 1.0, other: 1.0 },
         has_stems: false,
         stem_mode: null,
+        preview_stems: [],
       },
     };
     expect(event).toHaveProperty("ms");
@@ -1308,6 +1321,7 @@ describe("Serialization compatibility", () => {
       stem_volumes: { vocals: 1.0, drums: 1.0, bass: 1.0, other: 1.0 }, // not stemVolumes
       has_stems: false, // not hasStems
       stem_mode: null, // not stemMode
+      preview_stems: [], // not previewStems
     };
     expect(snapshot.song_id).toBeDefined();
     expect(snapshot.transport_generation).toBeDefined();

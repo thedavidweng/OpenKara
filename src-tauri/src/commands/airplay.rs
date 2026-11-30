@@ -918,6 +918,7 @@ mod tests {
             },
             has_stems: false,
             stem_mode: None,
+            preview_stems: Vec::new(),
         }
     }
 

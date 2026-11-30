@@ -89,6 +89,12 @@ pub enum PlaybackCommand {
         level: f32,
         reply: SnapshotReply,
     },
+    SetPreviewStemState {
+        stem_id: String,
+        volume: Option<f32>,
+        muted: Option<bool>,
+        reply: SnapshotReply,
+    },
     AttachStems {
         request_id: u64,
         song_id: String,
@@ -195,6 +201,12 @@ fn handle_command<R: Runtime>(runtime: &CoordinatorRuntime<R>, command: Playback
         PlaybackCommand::SetStemVolume { stem, level, reply } => {
             handle_set_stem_volume(runtime, stem, level, reply)
         }
+        PlaybackCommand::SetPreviewStemState {
+            stem_id,
+            volume,
+            muted,
+            reply,
+        } => handle_set_preview_stem_state(runtime, &stem_id, volume, muted, reply),
         PlaybackCommand::AttachStems {
             request_id,
             song_id,
@@ -764,6 +776,25 @@ fn handle_set_stem_volume<R: Runtime>(
 
     increment_airplay_refresh_token_if_audience_active(&runtime.airplay);
     let _ = reply.send(Ok(snapshot));
+}
+
+fn handle_set_preview_stem_state<R: Runtime>(
+    runtime: &CoordinatorRuntime<R>,
+    stem_id: &str,
+    volume: Option<f32>,
+    muted: Option<bool>,
+    reply: SnapshotReply,
+) {
+    let result = match runtime.playback.lock() {
+        Ok(mut playback) => playback.set_preview_stem_state(stem_id, volume, muted),
+        Err(_) => Err(PlaybackError::Internal(
+            "playback controller lock was poisoned".to_owned(),
+        )),
+    };
+    if result.is_ok() {
+        increment_airplay_refresh_token_if_audience_active(&runtime.airplay);
+    }
+    let _ = reply.send(result);
 }
 
 fn handle_attach_stems<R: Runtime>(

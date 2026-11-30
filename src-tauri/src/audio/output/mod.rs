@@ -267,6 +267,22 @@ pub fn render_output_buffer(
         let streaming = track.streaming.as_mut().unwrap();
 
         match streaming {
+            crate::audio::streaming::StreamingTrack::DynamicStems {
+                channels,
+                consumers,
+            } => {
+                let gains = crate::audio::dynamic_stems::preview_gains(channels, master);
+                render_streaming_mix_bus(
+                    output,
+                    consumers,
+                    &gains,
+                    stem_scratch,
+                    mix_scratch,
+                    device_sample_rate,
+                    device_channels,
+                    resampler_cache,
+                )
+            }
             crate::audio::streaming::StreamingTrack::Single { consumer } => {
                 let gains = [master];
                 let mut consumers: [&mut crate::audio::streaming::AudioConsumer; 1] = [consumer];

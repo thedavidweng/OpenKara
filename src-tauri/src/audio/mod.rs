@@ -1,6 +1,7 @@
 pub mod coordinator;
 pub mod crossfade;
 pub mod decode;
+pub mod dynamic_stems;
 pub mod encode;
 pub mod eq;
 pub mod error;

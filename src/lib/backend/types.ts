@@ -131,6 +131,10 @@ export interface PlaybackBackend {
   seek(ms: number): Promise<PlaybackStateSnapshot>;
   setVolume(level: number): Promise<PlaybackStateSnapshot>;
   setStemVolume(stem: StemName, level: number): Promise<PlaybackStateSnapshot>;
+  setPreviewStemState(
+    stemId: string,
+    state: { volume?: number; muted?: boolean },
+  ): Promise<PlaybackStateSnapshot>;
   loadStems(): Promise<PlaybackStateSnapshot>;
   getPlaybackState(): Promise<PlaybackStateSnapshot>;
   getAudioPeaks(): Promise<AudioPeakSnapshot>;

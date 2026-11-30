@@ -10,15 +10,16 @@ use std::sync::{
 use std::thread::JoinHandle;
 use std::time::Duration;
 use symphonia::core::{
-    codecs::audio::AudioDecoderOptions,
+    codecs::audio::{AudioDecoder, AudioDecoderOptions},
     errors::Error as SymphoniaError,
-    formats::{probe::Hint, FormatOptions, TrackType},
+    formats::{probe::Hint, FormatOptions, FormatReader, TrackType},
     io::MediaSourceStream,
     meta::MetadataOptions,
     units::Timestamp,
 };
 
 use super::decode::DecodeError;
+use super::dynamic_stems::PreviewStemChannel;
 
 #[derive(Debug, Clone)]
 pub struct ProxyConfig {
@@ -280,11 +281,17 @@ pub enum StreamingTrack {
         bass: Box<AudioConsumer>,
         other: Box<AudioConsumer>,
     },
+    /// Service-defined stems. `channels[i]` describes `consumers[i]`.
+    DynamicStems {
+        channels: Vec<PreviewStemChannel>,
+        consumers: Vec<AudioConsumer>,
+    },
 }
 
 impl StreamingTrack {
     pub fn consumers_mut(&mut self) -> Vec<&mut AudioConsumer> {
         match self {
+            StreamingTrack::DynamicStems { consumers, .. } => consumers.iter_mut().collect(),
             StreamingTrack::Single { consumer } => vec![consumer],
             StreamingTrack::TwoStem {
                 vocals,
@@ -301,6 +308,7 @@ impl StreamingTrack {
 
     pub fn consumers(&self) -> Vec<&AudioConsumer> {
         match self {
+            StreamingTrack::DynamicStems { consumers, .. } => consumers.iter().collect(),
             StreamingTrack::Single { consumer } => vec![consumer],
             StreamingTrack::TwoStem {
                 vocals,
@@ -330,6 +338,11 @@ impl StreamingTrack {
 
     pub fn acknowledge_flush_if_needed(&mut self) {
         match self {
+            StreamingTrack::DynamicStems { consumers, .. } => {
+                for consumer in consumers.iter_mut().filter(|c| c.needs_flush()) {
+                    consumer.acknowledge_flush();
+                }
+            }
             StreamingTrack::Single { consumer } => {
                 if consumer.needs_flush() {
                     consumer.acknowledge_flush();
@@ -370,6 +383,9 @@ impl StreamingTrack {
 
     pub fn any_consumer_below_low_water(&self) -> bool {
         match self {
+            StreamingTrack::DynamicStems { consumers, .. } => {
+                consumers.iter().any(AudioConsumer::is_below_low_water)
+            }
             StreamingTrack::Single { consumer } => consumer.is_below_low_water(),
             StreamingTrack::TwoStem {
                 vocals,
@@ -391,6 +407,9 @@ impl StreamingTrack {
 
     pub fn all_consumers_above_high_water(&self) -> bool {
         match self {
+            StreamingTrack::DynamicStems { consumers, .. } => {
+                consumers.iter().all(AudioConsumer::is_above_high_water)
+            }
             StreamingTrack::Single { consumer } => consumer.is_above_high_water(),
             StreamingTrack::TwoStem {
                 vocals,
@@ -614,6 +633,61 @@ pub fn spawn_decode_producer_from_source(
     Ok((cons, handle))
 }
 
+/// Probes on the decode thread because a growable source blocks until its
+/// header bytes arrive. Returns once the probe succeeds or fails.
+pub fn spawn_decode_producer_probing_source(
+    source: Box<dyn symphonia::core::io::MediaSource>,
+    label: String,
+) -> Result<
+    (
+        AudioConsumer,
+        StreamMetadata,
+        JoinHandle<Result<(), DecodeError>>,
+    ),
+    DecodeError,
+> {
+    type Ready = Result<(AudioConsumer, StreamMetadata), DecodeError>;
+    let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Ready>();
+    let handle = std::thread::spawn(move || {
+        let mss = MediaSourceStream::new(source, Default::default());
+        let opened = match open_decoder(mss, Hint::new(), &label) {
+            Ok(opened) => opened,
+            Err(error) => {
+                let _ = ready_tx.send(Err(error));
+                return Ok(());
+            }
+        };
+        let (Some(sample_rate_hz), Some(channels)) = (
+            opened.sample_rate.filter(|rate| *rate > 0),
+            opened.channels.filter(|count| *count > 0),
+        ) else {
+            let _ = ready_tx.send(Err(DecodeError::MissingSampleRate(label)));
+            return Ok(());
+        };
+        let metadata = StreamMetadata {
+            sample_rate_hz,
+            channels,
+            duration_ms: opened.duration_ms,
+        };
+        let (mut prod, cons) = create_stream_pair(sample_rate_hz, channels);
+        if ready_tx.send(Ok((cons, metadata))).is_err() {
+            return Ok(());
+        }
+        run_decode_loop(
+            opened,
+            &label,
+            &mut prod,
+            sample_rate_hz,
+            channels,
+            &ProxyConfig::none(),
+        )
+    });
+    let (consumer, metadata) = ready_rx
+        .recv()
+        .map_err(|_| DecodeError::ProbeFailed("decoder thread ended before probe".to_owned()))??;
+    Ok((consumer, metadata, handle))
+}
+
 pub struct MultiStemResult {
     pub track: StreamingTrack,
     pub metadata: Vec<StreamMetadata>,
@@ -750,16 +824,21 @@ fn decode_into_producer(
     )
 }
 
-fn decode_mss_into_producer(
-    mss: MediaSourceStream,
+struct OpenedDecoder {
+    format: Box<dyn FormatReader>,
+    decoder: Box<dyn AudioDecoder>,
+    track_id: u32,
+    sample_rate: Option<u32>,
+    channels: Option<usize>,
+    duration_ms: Option<u64>,
+}
+
+fn open_decoder(
+    mss: MediaSourceStream<'static>,
     hint: Hint,
     label: &str,
-    prod: &mut AudioProducer,
-    expected_sample_rate: u32,
-    expected_channels: usize,
-    proxy: &ProxyConfig,
-) -> Result<(), DecodeError> {
-    let mut format = symphonia::default::get_probe()
+) -> Result<OpenedDecoder, DecodeError> {
+    let format = symphonia::default::get_probe()
         .probe(
             &hint,
             mss,
@@ -777,11 +856,64 @@ fn decode_mss_into_producer(
         .and_then(|p| p.audio())
         .ok_or(DecodeError::NoDefaultTrack)?;
 
-    let mut decoder = symphonia::default::get_codecs()
+    let decoder = symphonia::default::get_codecs()
         .make_audio_decoder(codec_params, &AudioDecoderOptions::default())
         .map_err(|e| DecodeError::DecoderCreationFailed(e.to_string()))?;
-    let track_id = track.id;
+    let duration_ms = match (track.num_frames, track.time_base) {
+        (Some(frames), Some(tb)) => tb
+            .calc_time(Timestamp::new(frames as i64))
+            .map(|t| t.as_millis() as u64),
+        _ => None,
+    };
+    let (track_id, sample_rate, channels) = (
+        track.id,
+        codec_params.sample_rate,
+        codec_params.channels.as_ref().map(|c| c.count()),
+    );
+    Ok(OpenedDecoder {
+        format,
+        decoder,
+        track_id,
+        sample_rate,
+        channels,
+        duration_ms,
+    })
+}
 
+fn decode_mss_into_producer(
+    mss: MediaSourceStream<'static>,
+    hint: Hint,
+    label: &str,
+    prod: &mut AudioProducer,
+    expected_sample_rate: u32,
+    expected_channels: usize,
+    proxy: &ProxyConfig,
+) -> Result<(), DecodeError> {
+    let opened = open_decoder(mss, hint, label)?;
+    run_decode_loop(
+        opened,
+        label,
+        prod,
+        expected_sample_rate,
+        expected_channels,
+        proxy,
+    )
+}
+
+fn run_decode_loop(
+    opened: OpenedDecoder,
+    label: &str,
+    prod: &mut AudioProducer,
+    expected_sample_rate: u32,
+    expected_channels: usize,
+    proxy: &ProxyConfig,
+) -> Result<(), DecodeError> {
+    let OpenedDecoder {
+        mut format,
+        mut decoder,
+        track_id,
+        ..
+    } = opened;
     let seek_target = Arc::clone(prod.seek_target_arc());
 
     loop {

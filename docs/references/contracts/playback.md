@@ -14,6 +14,7 @@
 4. `seek(ms: u64) -> PlaybackStateSnapshot`
 5. `set_volume(level: f32) -> PlaybackStateSnapshot`
 6. `set_stem_volume(stem: StemName, level: f32) -> PlaybackStateSnapshot`
+   6a. `set_preview_stem_state(stem_id: String, volume: Option<f32>, muted: Option<bool>) -> PlaybackStateSnapshot` — see below.
 7. `load_stems() -> PlaybackStateSnapshot`
 8. `get_playback_state() -> PlaybackStateSnapshot`
 9. `get_audio_peaks() -> AudioPeakSnapshot` — 只读命令，拷贝 lock-free peak ring 快照（不持 playback mutex）
@@ -201,6 +202,28 @@ source-domain mix bus (all stems popped over the same [frame, frame+budget) rang
 2. 目标 stem 固定为 `vocals | drums | bass | other`
 3. 未加载 stems 时调用仍返回当前快照；不会隐式触发 stem 解码
 
+### Command: `set_preview_stem_state`
+
+**Input**
+
+```json
+{
+  "stem_id": "lead_vocal_0",
+  "volume": 0.5,
+  "muted": null
+}
+```
+
+**Semantics**
+
+1. The command changes only the dynamic stems of the current Online Preview.
+2. A `null` field keeps the current value. `volume` is clamped to `0.0..1.0`.
+3. The command fails with `InvalidPlaybackState` when no dynamic stem has this `stem_id`.
+4. A muted stem or a stem with volume `0.0` still consumes audio frames. All dynamic stems share one transport clock (ADR 0006).
+5. If one dynamic stem is below its low-water mark, all stems output silence. No stem advances until every stem is above its high-water mark. This holds at startup, after seek, and after pause and resume.
+6. `seek` sends the same target frame to every dynamic stem.
+7. Existing `set_stem_volume` does not change dynamic stems.
+
 ### Command: `load_stems`
 
 **Output:** `PlaybackStateSnapshot`
@@ -236,19 +259,22 @@ source-domain mix bus (all stems popped over the same [frame, frame+budget) rang
 
 ### Shared type: `PlaybackStateSnapshot`
 
-| Field                  | Type                                              | Notes                                                                              |
-| ---------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `song_id`              | `Option<String>`                                  | 当前未加载轨道时为 `null`                                                          |
-| `transport_generation` | `u64`                                             | 单调 transport 代号；新歌加载、resume、pause、seek、无缝换轨（gapless swap）时递增 |
-| `state`                | `"idle" \| "loading" \| "playing" \| "buffering"` | 后端 transport 生命周期；暂停由 `is_playing=false` 表示                            |
-| `is_playing`           | `bool`                                            | 当前是否处于播放推进状态                                                           |
-| `position_ms`          | `u64`                                             | 当前播放位置（由 `render_frame` 推导，非墙钟）                                     |
-| `duration_ms`          | `Option<u64>`                                     | 未加载轨道时为 `null`                                                              |
-| `buffered_ms`          | `u64`                                             | 已缓冲的最大安全播放位置（ms）；整轨模式 = `duration_ms`                           |
-| `volume`               | `f32`                                             | `0.0..1.0`                                                                         |
-| `stem_volumes`         | `{ vocals, drums, bass, other }`                  | 各 stem 音量                                                                       |
-| `has_stems`            | `bool`                                            | 当前是否已挂载 stems                                                               |
-| `stem_mode`            | `"two_stem" \| "four_stem" \| null`               | 当前 stem 模式                                                                     |
+| Field                  | Type                                              | Notes                                                                                          |
+| ---------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `song_id`              | `Option<String>`                                  | 当前未加载轨道时为 `null`                                                                      |
+| `transport_generation` | `u64`                                             | 单调 transport 代号；新歌加载、resume、pause、seek、无缝换轨（gapless swap）时递增             |
+| `state`                | `"idle" \| "loading" \| "playing" \| "buffering"` | 后端 transport 生命周期；暂停由 `is_playing=false` 表示                                        |
+| `is_playing`           | `bool`                                            | 当前是否处于播放推进状态                                                                       |
+| `position_ms`          | `u64`                                             | 当前播放位置（由 `render_frame` 推导，非墙钟）                                                 |
+| `duration_ms`          | `Option<u64>`                                     | 未加载轨道时为 `null`                                                                          |
+| `buffered_ms`          | `u64`                                             | 已缓冲的最大安全播放位置（ms）；整轨模式 = `duration_ms`                                       |
+| `volume`               | `f32`                                             | `0.0..1.0`                                                                                     |
+| `stem_volumes`         | `{ vocals, drums, bass, other }`                  | 各 stem 音量                                                                                   |
+| `has_stems`            | `bool`                                            | 当前是否已挂载 stems                                                                           |
+| `stem_mode`            | `"two_stem" \| "four_stem" \| null`               | 当前 stem 模式                                                                                 |
+| `preview_stems`        | `PreviewStemChannel[]`                            | Dynamic stems of the current Online Preview. Empty for local songs and single-stream previews. |
+
+`PreviewStemChannel` is `{ id: String, role: "accompaniment" | "lead_vocal" | "backing_vocal", label: Option<String>, volume: f32, muted: bool }`. The default is `volume = 1.0` and `muted = false`. A preview has 1 to 8 stems.
 
 **Transport state 语义：**
 

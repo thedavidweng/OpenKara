@@ -113,6 +113,7 @@ function playbackSnapshot(
     },
     has_stems: false,
     stem_mode: null,
+    preview_stems: [],
     ...overrides,
   };
 }
@@ -1295,6 +1296,7 @@ describe("loadStems", () => {
         is_playing: false,
         has_stems: true,
         stem_mode: "two_stem",
+        preview_stems: [],
       }),
     );
 

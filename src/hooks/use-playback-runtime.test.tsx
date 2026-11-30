@@ -50,6 +50,7 @@ function playbackSnapshot(songId: string): PlaybackStateSnapshot {
     stem_volumes: { vocals: 1, drums: 1, bass: 1, other: 1 },
     has_stems: false,
     stem_mode: null,
+    preview_stems: [],
   };
 }
 

@@ -189,6 +189,7 @@ pub fn run() {
             commands::playback::seek,
             commands::playback::set_volume,
             commands::playback::set_stem_volume,
+            commands::playback::set_preview_stem_state,
             commands::playback::load_stems,
             commands::playback::get_playback_state,
             commands::playback::get_audio_peaks,

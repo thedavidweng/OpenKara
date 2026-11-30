@@ -145,6 +145,7 @@ pub struct PlaybackStateSnapshot {
     pub stem_volumes: StemVolumes,
     pub has_stems: bool,
     pub stem_mode: Option<String>,
+    pub preview_stems: Vec<super::dynamic_stems::PreviewStemChannel>,
 }
 
 impl PlaybackStateSnapshot {
@@ -161,6 +162,7 @@ impl PlaybackStateSnapshot {
             stem_volumes: StemVolumes::default(),
             has_stems: false,
             stem_mode: None,
+            preview_stems: Vec::new(),
         }
     }
 }
@@ -429,6 +431,25 @@ impl PlaybackController {
         Ok(self.snapshot())
     }
 
+    pub fn set_preview_stem_state(
+        &mut self,
+        stem_id: &str,
+        volume: Option<f32>,
+        muted: Option<bool>,
+    ) -> Result<PlaybackStateSnapshot, PlaybackError> {
+        let known = self
+            .current_track
+            .as_mut()
+            .and_then(|track| track.streaming.as_mut())
+            .is_some_and(|streaming| streaming.set_preview_stem_state(stem_id, volume, muted));
+        if !known {
+            return Err(PlaybackError::InvalidPlaybackState(format!(
+                "no preview stem named {stem_id}"
+            )));
+        }
+        Ok(self.snapshot())
+    }
+
     pub fn set_stem_volume(
         &mut self,
         stem: StemName,
@@ -680,6 +701,11 @@ impl PlaybackController {
                         .min(drums.available_ms())
                         .min(bass.available_ms())
                         .min(other.available_ms()),
+                    super::streaming::StreamingTrack::DynamicStems { consumers, .. } => consumers
+                        .iter()
+                        .map(|c| c.available_ms())
+                        .min()
+                        .unwrap_or(0),
                 };
                 let cap = if duration_ms > 0 {
                     duration_ms
@@ -707,6 +733,11 @@ impl PlaybackController {
                 stem_volumes: self.stem_volumes,
                 has_stems,
                 stem_mode,
+                preview_stems: track
+                    .streaming
+                    .as_ref()
+                    .map(|s| s.preview_stems().to_vec())
+                    .unwrap_or_default(),
             };
         }
 
@@ -723,6 +754,7 @@ impl PlaybackController {
                 stem_volumes: self.stem_volumes,
                 has_stems: false,
                 stem_mode: None,
+                preview_stems: Vec::new(),
             };
         }
 
@@ -1175,6 +1207,7 @@ mod tests {
             stem_volumes: StemVolumes::default(),
             has_stems: false,
             stem_mode: None,
+            preview_stems: Vec::new(),
         };
 
         let event = playback_position_event(&snapshot);
