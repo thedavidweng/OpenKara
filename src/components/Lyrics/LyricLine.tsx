@@ -39,6 +39,7 @@ import {
   type RomanFillUnit,
 } from "./lyric-word-romans";
 import { visibleRomanizedText } from "@/lib/lyrics-roman-visibility";
+import { LyricSingerBadge } from "./LyricSingerBadge";
 import type { LyricLineState, LyricsPresentation } from "./lyrics-panel-model";
 
 interface LyricLineProps {
@@ -584,6 +585,7 @@ export const LyricLine = memo(function LyricLine({
   const lineContent = isLeftAligned ? (
     <>
       <span className="flex min-w-0 flex-col overflow-hidden break-words">
+        <LyricSingerBadge line={line} />
         {mainText}
         {bgWords}
       </span>
@@ -591,6 +593,7 @@ export const LyricLine = memo(function LyricLine({
     </>
   ) : (
     <span className="flex flex-col items-center gap-1">
+      <LyricSingerBadge line={line} />
       {mainText}
       {romanText}
       {bgWords}

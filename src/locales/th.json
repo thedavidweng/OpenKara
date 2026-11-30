@@ -223,7 +223,17 @@
     "seekToLine": "ไปยังบรรทัดที่ {{index}}",
     "reconnecting": "กำลังเชื่อมต่อใหม่… ({{attempt}}/{{max}})",
     "resync": "ซิงค์ใหม่แล้ว −{{delta}} มิลลิวินาที",
-    "reconnectFailed": "เชื่อมต่อใหม่ล้มเหลว"
+    "reconnectFailed": "เชื่อมต่อใหม่ล้มเหลว",
+    "soundSettings": "การควบคุมเสียง",
+    "pitch": "คีย์",
+    "tempo": "จังหวะ",
+    "decreasePitch": "ลดคีย์",
+    "increasePitch": "เพิ่มคีย์",
+    "resetPitch": "รีเซ็ตคีย์",
+    "decreaseTempo": "ลดความเร็วจังหวะ",
+    "increaseTempo": "เพิ่มความเร็วจังหวะ",
+    "resetTempo": "รีเซ็ตจังหวะ",
+    "reset": "รีเซ็ต"
   },
   "progress": {
     "separating": "กำลังแยกเสียง: {{title}}",
@@ -262,7 +272,10 @@
     "mute": "ปิดเสียง{{stem}}",
     "unmute": "เปิดเสียง{{stem}}",
     "collapseStems": "ยุบสเต็ม",
-    "expandStems": "ขยายสเต็ม"
+    "expandStems": "ขยายสเต็ม",
+    "backingVocal": "เสียงประสาน",
+    "leadVocal": "เสียงนำ",
+    "namedLeadVocal": "เสียงนำ ({{name}})"
   },
   "lyrics": {
     "noLyrics": "ไม่มีเนื้อเพลงสำหรับแทร็กนี้",
@@ -299,7 +312,11 @@
     "offsetReset": "รีเซ็ตการเลื่อนเนื้อเพลง",
     "offsetResetShort": "รีเซ็ต",
     "switchToCentered": "สลับเป็นเนื้อเพลงจัดกึ่งกลาง",
-    "switchToLeftAligned": "สลับเป็นเนื้อเพลงจัดชิดซ้าย"
+    "switchToLeftAligned": "สลับเป็นเนื้อเพลงจัดชิดซ้าย",
+    "singer1": "นักร้อง 1",
+    "singer2": "นักร้อง 2",
+    "both": "ทั้งคู่",
+    "singer": "นักร้อง"
   },
   "songEdit": {
     "title": "แก้ไขข้อมูลเพลง",

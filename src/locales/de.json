@@ -223,7 +223,17 @@
     "seekToLine": "Zu Zeile {{index}} springen",
     "reconnecting": "Verbindung wird wiederhergestellt… ({{attempt}}/{{max}})",
     "resync": "Neu synchronisiert −{{delta}} ms",
-    "reconnectFailed": "Wiederverbindung fehlgeschlagen"
+    "reconnectFailed": "Wiederverbindung fehlgeschlagen",
+    "soundSettings": "Klangregler",
+    "pitch": "Tonhöhe",
+    "tempo": "Tempo",
+    "decreasePitch": "Tonhöhe verringern",
+    "increasePitch": "Tonhöhe erhöhen",
+    "resetPitch": "Tonhöhe zurücksetzen",
+    "decreaseTempo": "Tempo verringern",
+    "increaseTempo": "Tempo erhöhen",
+    "resetTempo": "Tempo zurücksetzen",
+    "reset": "Zurücksetzen"
   },
   "progress": {
     "separating": "Wird getrennt: {{title}}",
@@ -262,7 +272,10 @@
     "mute": "{{stem}} stummschalten",
     "unmute": "Stummschaltung von {{stem}} aufheben",
     "collapseStems": "Stems einklappen",
-    "expandStems": "Stems ausklappen"
+    "expandStems": "Stems ausklappen",
+    "backingVocal": "Backing Vocals",
+    "leadVocal": "Hauptgesang",
+    "namedLeadVocal": "Hauptgesang ({{name}})"
   },
   "lyrics": {
     "noLyrics": "Für diesen Titel sind keine Liedtexte verfügbar",
@@ -299,7 +312,11 @@
     "offsetReset": "Liedtext-Versatz zurücksetzen",
     "offsetResetShort": "Zurücksetzen",
     "switchToCentered": "Text zentriert ausrichten",
-    "switchToLeftAligned": "Text linksbündig ausrichten"
+    "switchToLeftAligned": "Text linksbündig ausrichten",
+    "singer1": "Sänger 1",
+    "singer2": "Sänger 2",
+    "both": "Beide",
+    "singer": "Sänger"
   },
   "songEdit": {
     "title": "Songinfos bearbeiten",

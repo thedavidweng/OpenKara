@@ -45,6 +45,17 @@ export function shouldReplaceSnapshotFromPositionEvent(
     current.volume !== next.volume ||
     current.pitch_semitones !== next.pitch_semitones ||
     current.tempo_rate !== next.tempo_rate ||
+    current.preview_stems.length !== next.preview_stems.length ||
+    current.preview_stems.some((stem, index) => {
+      const other = next.preview_stems[index];
+      return (
+        stem.id !== other.id ||
+        stem.role !== other.role ||
+        stem.label !== other.label ||
+        stem.volume !== other.volume ||
+        stem.muted !== other.muted
+      );
+    }) ||
     current.has_stems !== next.has_stems ||
     current.stem_mode !== next.stem_mode ||
     current.stem_volumes.vocals !== next.stem_volumes.vocals ||

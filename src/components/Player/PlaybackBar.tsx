@@ -6,6 +6,8 @@ import { NowPlayingInfo } from "./NowPlayingInfo";
 import { PlayControls } from "./PlayControls";
 import { SeekBar } from "./SeekBar";
 import { VolumeSliders } from "./VolumeSliders";
+import { SoundControls } from "./SoundControls";
+import { isOnlinePreviewQueueId } from "@/playback";
 import { QueueButton } from "./QueueButton";
 import { AudioLevelSlider } from "./AudioLevelSlider";
 import { RemoteReconnectIndicator } from "./RemoteReconnectIndicator";
@@ -140,6 +142,9 @@ export function PlaybackBar({
         >
           <QueueButton />
           <VolumeSliders density={density} previewMode={previewMode} />
+          {!isOnlinePreviewQueueId(snapshot?.song_id ?? "") && (
+            <SoundControls />
+          )}
 
           <div
             className="flex shrink-0 items-center"

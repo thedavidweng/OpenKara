@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vite-plus/test";
-import type { PlaybackStateSnapshot } from "@/types/ipc";
+import type { PlaybackStateSnapshot, PreviewStemChannel } from "@/types/ipc";
 import {
   reduceAuthoritativeSnapshot,
   reducePositionEvent,
@@ -243,5 +243,58 @@ describe("reducePositionEvent", () => {
     expect(late).toBeNull();
     expect(clock.positionMs).toBe(10_000);
     expect(clock.snapshot?.transport_generation).toBe(2);
+  });
+
+  test("replaces the snapshot when only preview_stems change", () => {
+    const stem = (
+      overrides: Partial<PreviewStemChannel> = {},
+    ): PreviewStemChannel => ({
+      id: "lead1",
+      role: "lead_vocal",
+      label: "Alex",
+      volume: 1,
+      muted: false,
+      ...overrides,
+    });
+    const prev: PositionClockState = {
+      snapshot: snapshot({ preview_stems: [stem()] }),
+      positionMs: 1000,
+      playingSinceMs: 1000,
+    };
+
+    for (const changed of [{ muted: true }, { volume: 0.3 }]) {
+      const next = reducePositionEvent(
+        prev,
+        {
+          ms: 1100,
+          transport_generation: 1,
+          snapshot: snapshot({
+            position_ms: 1100,
+            preview_stems: [stem(changed)],
+          }),
+        },
+        1500,
+      );
+      expect(next?.snapshot?.preview_stems).toEqual([stem(changed)]);
+      expect(next?.positionMs).toBe(1100);
+    }
+  });
+});
+
+describe("selectCurrentPositionMs tempo", () => {
+  test.each([
+    [0.5, 1250],
+    [1.25, 1625],
+  ])("extrapolates the source timeline at tempo %s", (tempo, expected) => {
+    expect(
+      selectCurrentPositionMs(
+        {
+          snapshot: snapshot({ tempo_rate: tempo }),
+          positionMs: 1000,
+          playingSinceMs: 2000,
+        },
+        () => 2500,
+      ),
+    ).toBe(expected);
   });
 });

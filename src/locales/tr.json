@@ -223,7 +223,17 @@
     "seekToLine": "{{index}}. satıra git",
     "reconnecting": "Yeniden bağlanılıyor… ({{attempt}}/{{max}})",
     "resync": "Yeniden eşitlendi −{{delta}} ms",
-    "reconnectFailed": "Yeniden bağlanma başarısız"
+    "reconnectFailed": "Yeniden bağlanma başarısız",
+    "soundSettings": "Ses kontrolleri",
+    "pitch": "Perde",
+    "tempo": "Tempo",
+    "decreasePitch": "Perdeyi düşür",
+    "increasePitch": "Perdeyi yükselt",
+    "resetPitch": "Perdeyi sıfırla",
+    "decreaseTempo": "Tempoyu yavaşlat",
+    "increaseTempo": "Tempoyu hızlandır",
+    "resetTempo": "Tempoyu sıfırla",
+    "reset": "Sıfırla"
   },
   "progress": {
     "separating": "Ayrılıyor: {{title}}",
@@ -262,7 +272,10 @@
     "mute": "{{stem}} sesini kapat",
     "unmute": "{{stem}} sesini aç",
     "collapseStems": "Katmanları daralt",
-    "expandStems": "Katmanları genişlet"
+    "expandStems": "Katmanları genişlet",
+    "backingVocal": "Geri vokal",
+    "leadVocal": "Ana vokal",
+    "namedLeadVocal": "Ana vokal ({{name}})"
   },
   "lyrics": {
     "noLyrics": "Bu parça için söz yok",
@@ -299,7 +312,11 @@
     "offsetReset": "Söz ötelemesini sıfırla",
     "offsetResetShort": "Sıfırla",
     "switchToCentered": "Şarkı sözlerini ortala",
-    "switchToLeftAligned": "Şarkı sözlerini sola hizala"
+    "switchToLeftAligned": "Şarkı sözlerini sola hizala",
+    "singer1": "Şarkıcı 1",
+    "singer2": "Şarkıcı 2",
+    "both": "İkisi de",
+    "singer": "Şarkıcı"
   },
   "songEdit": {
     "title": "Şarkı Bilgisini Düzenle",

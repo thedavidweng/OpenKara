@@ -69,6 +69,7 @@ export interface MockData {
   stemsCompleted?: boolean;
   retiredSources?: RetiredSource[];
   streamingSourcesSupported?: boolean;
+  multiStemSource?: boolean;
 }
 
 export interface MockSong {
@@ -496,12 +497,45 @@ export function createTauriMock(data: any): TauriMockResult {
         description: pkg.description,
         license: pkg.license,
         capabilities: [...version.capabilities],
-        authentication: { flow: "none" },
-        requires_authentication: [],
+        authentication: {
+          flow:
+            data.multiStemSource && pkg.source_id === "demo-plugin"
+              ? "plugin"
+              : "none",
+        },
+        requires_authentication:
+          data.multiStemSource && pkg.source_id === "demo-plugin"
+            ? ["liked_tracks", "playlists"]
+            : [],
         resource_origins: [...version.resource_origins],
         media_origins: [...version.media_origins],
       },
     };
+  }
+  if (data.multiStemSource) {
+    const fixture = sourceSnapshots.find(
+      (entry) => entry.source_id === "demo-plugin",
+    )!;
+    fixture.installed_version = null;
+    fixture.enabled = false;
+    fixture.loaded = false;
+    fixture.state = "not_installed";
+    const capabilities = [
+      "search",
+      "liked_tracks",
+      "playlists",
+      "playlist_tracks",
+      "preview",
+      "lyrics",
+    ];
+    fixture.manifest!.capabilities = capabilities;
+    fixture.manifest!.requires_authentication = ["liked_tracks", "playlists"];
+    const pkg = registryPackages.find(
+      (entry) => entry.source_id === "demo-plugin",
+    )!;
+    pkg.versions.forEach((version) => {
+      version.capabilities = capabilities;
+    });
   }
   const sessions = new Map<string, boolean>();
   const challenges = new Map<
@@ -731,6 +765,37 @@ export function createTauriMock(data: any): TauriMockResult {
 
   function resolveLyrics(songId: string | undefined): any {
     if (lyricsOverride) return lyricsOverride;
+    if (data.multiStemSource && songId?.startsWith("stream:demo-plugin:")) {
+      return {
+        raw_lrc: "",
+        offset_ms: 0,
+        source: "online",
+        lines: ["Alex", "Sam", null].map((name, index) => ({
+          time_ms: index * 10000,
+          text: ["Sing together", "Answer clearly", "Both voices"][index],
+          words: [
+            {
+              text: ["Sing", "Answer", "Both"][index],
+              time_ms: index * 10000,
+              end_ms: index * 10000 + 5000,
+              roman: null,
+            },
+            {
+              text: ["together", "clearly", "voices"][index],
+              time_ms: index * 10000 + 5000,
+              end_ms: index * 10000 + 10000,
+              roman: null,
+            },
+          ],
+          bg_words: null,
+          agent: {
+            id: `voice${index}`,
+            label: name,
+            slot: ["Singer1", "Singer2", "Group"][index],
+          },
+        })),
+      };
+    }
     if (songId && mockLyricsBySongId[songId]) return mockLyricsBySongId[songId];
     return mockLyrics;
   }
@@ -1061,6 +1126,49 @@ export function createTauriMock(data: any): TauriMockResult {
       currentPlaybackSnapshot = {
         ...currentPlaybackSnapshot,
         song_id: songId,
+        preview_stems:
+          data.multiStemSource &&
+          String(songId).startsWith("stream:demo-plugin:")
+            ? [
+                {
+                  id: "ins",
+                  role: "accompaniment",
+                  label: null,
+                  volume: 1,
+                  muted: false,
+                },
+                {
+                  id: "lead1",
+                  role: "lead_vocal",
+                  label: "Alex",
+                  volume: 1,
+                  muted: false,
+                },
+                ...(String(songId).endsWith(":2")
+                  ? []
+                  : [
+                      {
+                        id: "bv",
+                        role: "backing_vocal",
+                        label: null,
+                        volume: 1,
+                        muted: false,
+                      },
+                    ]),
+                ...(String(songId).endsWith(":2") ||
+                String(songId).endsWith(":3")
+                  ? []
+                  : [
+                      {
+                        id: "lead2",
+                        role: "lead_vocal",
+                        label: "Sam",
+                        volume: 1,
+                        muted: false,
+                      },
+                    ]),
+              ]
+            : [],
         pitch_semitones: 0,
         tempo_rate: 1,
         state: "playing",
@@ -1624,7 +1732,7 @@ export function createTauriMock(data: any): TauriMockResult {
         source_id: args.sourceId,
         challenge,
         expires_at: "2099-01-01T00:00:00Z",
-        poll_after_ms: 10,
+        poll_after_ms: data.multiStemSource ? 2000 : 10,
         presentation:
           args.sourceId === "demo-web"
             ? { kind: "web" }
@@ -1654,7 +1762,10 @@ export function createTauriMock(data: any): TauriMockResult {
       }
       return entry.state === "complete"
         ? { state: "complete", session: session(args.sourceId) }
-        : { state: entry.state, poll_after_ms: 10 };
+        : {
+            state: entry.state,
+            poll_after_ms: data.multiStemSource ? 2000 : 10,
+          };
     },
     cancel_streaming_sign_in: (args: {
       sourceId: string;

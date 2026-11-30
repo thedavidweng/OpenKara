@@ -223,7 +223,17 @@
     "seekToLine": "{{index}}行目へ移動",
     "reconnecting": "再接続中… ({{attempt}}/{{max}})",
     "resync": "−{{delta}} ms 再同期しました",
-    "reconnectFailed": "再接続に失敗しました"
+    "reconnectFailed": "再接続に失敗しました",
+    "soundSettings": "サウンド設定",
+    "pitch": "キー",
+    "tempo": "テンポ",
+    "decreasePitch": "キーを下げる",
+    "increasePitch": "キーを上げる",
+    "resetPitch": "キーをリセット",
+    "decreaseTempo": "テンポを下げる",
+    "increaseTempo": "テンポを上げる",
+    "resetTempo": "テンポをリセット",
+    "reset": "リセット"
   },
   "progress": {
     "separating": "分離中: {{title}}",
@@ -262,7 +272,10 @@
     "mute": "{{stem}} をミュート",
     "unmute": "{{stem}} のミュートを解除",
     "collapseStems": "ステムを折りたたむ",
-    "expandStems": "ステムを展開"
+    "expandStems": "ステムを展開",
+    "backingVocal": "バックボーカル",
+    "leadVocal": "リードボーカル",
+    "namedLeadVocal": "リードボーカル（{{name}}）"
   },
   "lyrics": {
     "noLyrics": "このトラックの歌詞はありません",
@@ -299,7 +312,11 @@
     "offsetReset": "歌詞オフセットをリセット",
     "offsetResetShort": "リセット",
     "switchToCentered": "歌詞を中央揃えに切り替え",
-    "switchToLeftAligned": "歌詞を左揃えに切り替え"
+    "switchToLeftAligned": "歌詞を左揃えに切り替え",
+    "singer1": "歌手 1",
+    "singer2": "歌手 2",
+    "both": "両方",
+    "singer": "歌手"
   },
   "songEdit": {
     "title": "曲情報を編集",

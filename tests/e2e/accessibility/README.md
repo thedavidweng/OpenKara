@@ -23,6 +23,7 @@ here.
 - `app-shell.spec.ts` — window chrome, toolbar, and main landmarks
 - `library.spec.ts` — song list, search, sort, and alphabet rail
 - `player.spec.ts` — playback bar, transport, seek, and volume controls
+- `karaoke-controls.spec.ts` — Online Preview stems, pitch, tempo, and duet lyric badges
 - `settings.spec.ts` — preferences dialog, sections, focus trap, labels
 - `separation.spec.ts` — stem separation progress and status
 - `queue.spec.ts` — queue panel, empty state, and drag instructions

@@ -223,7 +223,17 @@
     "seekToLine": "跳转到第 {{index}} 行",
     "reconnecting": "正在重连… ({{attempt}}/{{max}})",
     "resync": "已重新同步 −{{delta}} 毫秒",
-    "reconnectFailed": "重连失败"
+    "reconnectFailed": "重连失败",
+    "soundSettings": "声音控制",
+    "pitch": "音调",
+    "tempo": "速度",
+    "decreasePitch": "降低音调",
+    "increasePitch": "升高音调",
+    "resetPitch": "重置音调",
+    "decreaseTempo": "降低速度",
+    "increaseTempo": "提高速度",
+    "resetTempo": "重置速度",
+    "reset": "重置"
   },
   "progress": {
     "separating": "正在分离：{{title}}",
@@ -262,7 +272,10 @@
     "mute": "静音{{stem}}",
     "unmute": "取消静音{{stem}}",
     "collapseStems": "收起音轨",
-    "expandStems": "展开音轨"
+    "expandStems": "展开音轨",
+    "backingVocal": "和声",
+    "leadVocal": "主唱",
+    "namedLeadVocal": "主唱（{{name}}）"
   },
   "lyrics": {
     "noLyrics": "该曲目暂无歌词",
@@ -299,7 +312,11 @@
     "offsetReset": "重置歌词偏移",
     "offsetResetShort": "重置",
     "switchToCentered": "切换为居中歌词",
-    "switchToLeftAligned": "切换为左对齐歌词"
+    "switchToLeftAligned": "切换为左对齐歌词",
+    "singer1": "歌手 1",
+    "singer2": "歌手 2",
+    "both": "合唱",
+    "singer": "歌手"
   },
   "songEdit": {
     "title": "编辑歌曲信息",

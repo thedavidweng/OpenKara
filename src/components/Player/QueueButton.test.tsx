@@ -65,6 +65,7 @@ describe("QueueButton", () => {
 
     expect(markup).toContain('data-queue-count-badge="true"');
     expect(markup).toContain(">2<");
+    expect(markup).toContain('aria-label="queue.title 2"');
     mockQueueState.queue = [];
   });
 });

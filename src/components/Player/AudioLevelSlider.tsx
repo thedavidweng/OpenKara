@@ -75,6 +75,7 @@ export function AudioLevelSlider({
         }
         data-dragging={isDragging ? "true" : undefined}
         aria-label={ariaLabel ?? label}
+        aria-valuetext={`${Math.round(value * 100)}%`}
       />
     </Tooltip>
   );

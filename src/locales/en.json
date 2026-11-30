@@ -361,7 +361,17 @@
     "seekToLine": "Seek to line {{index}}",
     "reconnecting": "Reconnecting… ({{attempt}}/{{max}})",
     "resync": "Resynced −{{delta}} ms",
-    "reconnectFailed": "Reconnect failed"
+    "reconnectFailed": "Reconnect failed",
+    "soundSettings": "Sound controls",
+    "pitch": "Pitch",
+    "tempo": "Tempo",
+    "decreasePitch": "Decrease pitch",
+    "increasePitch": "Increase pitch",
+    "resetPitch": "Reset pitch",
+    "decreaseTempo": "Decrease tempo",
+    "increaseTempo": "Increase tempo",
+    "resetTempo": "Reset tempo",
+    "reset": "Reset"
   },
   "progress": {
     "separating": "Separating: {{title}}",
@@ -400,7 +410,10 @@
     "mute": "Mute {{stem}}",
     "unmute": "Unmute {{stem}}",
     "collapseStems": "Collapse stems",
-    "expandStems": "Expand stems"
+    "expandStems": "Expand stems",
+    "backingVocal": "Backing vocals",
+    "leadVocal": "Lead vocal",
+    "namedLeadVocal": "Lead vocal ({{name}})"
   },
   "lyrics": {
     "noLyrics": "No lyrics available for this track",
@@ -437,7 +450,11 @@
     "offsetReset": "Reset lyrics offset",
     "offsetResetShort": "Reset",
     "switchToCentered": "Switch to centered lyrics",
-    "switchToLeftAligned": "Switch to left-aligned lyrics"
+    "switchToLeftAligned": "Switch to left-aligned lyrics",
+    "singer1": "Singer 1",
+    "singer2": "Singer 2",
+    "both": "Both",
+    "singer": "Singer"
   },
   "songEdit": {
     "title": "Edit Song Info",

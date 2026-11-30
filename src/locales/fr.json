@@ -224,7 +224,17 @@
     "seekToLine": "Aller à la ligne {{index}}",
     "reconnecting": "Reconnexion… ({{attempt}}/{{max}})",
     "resync": "Resynchronisé −{{delta}} ms",
-    "reconnectFailed": "Échec de la reconnexion"
+    "reconnectFailed": "Échec de la reconnexion",
+    "soundSettings": "Réglages du son",
+    "pitch": "Tonalité",
+    "tempo": "Tempo",
+    "decreasePitch": "Baisser la tonalité",
+    "increasePitch": "Monter la tonalité",
+    "resetPitch": "Réinitialiser la tonalité",
+    "decreaseTempo": "Ralentir le tempo",
+    "increaseTempo": "Accélérer le tempo",
+    "resetTempo": "Réinitialiser le tempo",
+    "reset": "Réinitialiser"
   },
   "progress": {
     "separating": "Séparation : {{title}}",
@@ -263,7 +273,10 @@
     "mute": "Couper {{stem}}",
     "unmute": "Rétablir {{stem}}",
     "collapseStems": "Réduire les pistes",
-    "expandStems": "Développer les pistes"
+    "expandStems": "Développer les pistes",
+    "backingVocal": "Chœurs",
+    "leadVocal": "Voix principale",
+    "namedLeadVocal": "Voix principale ({{name}})"
   },
   "lyrics": {
     "noLyrics": "Aucune parole disponible pour ce morceau",
@@ -300,7 +313,11 @@
     "offsetReset": "Réinitialiser le décalage des paroles",
     "offsetResetShort": "Réinitialiser",
     "switchToCentered": "Centrer les paroles",
-    "switchToLeftAligned": "Aligner les paroles à gauche"
+    "switchToLeftAligned": "Aligner les paroles à gauche",
+    "singer1": "Chanteur 1",
+    "singer2": "Chanteur 2",
+    "both": "Les deux",
+    "singer": "Chanteur"
   },
   "songEdit": {
     "title": "Modifier les infos de la chanson",

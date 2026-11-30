@@ -223,7 +223,17 @@
     "seekToLine": "Chuyển đến dòng {{index}}",
     "reconnecting": "Đang kết nối lại… ({{attempt}}/{{max}})",
     "resync": "Đã đồng bộ lại −{{delta}} ms",
-    "reconnectFailed": "Kết nối lại thất bại"
+    "reconnectFailed": "Kết nối lại thất bại",
+    "soundSettings": "Điều khiển âm thanh",
+    "pitch": "Cao độ",
+    "tempo": "Nhịp độ",
+    "decreasePitch": "Giảm cao độ",
+    "increasePitch": "Tăng cao độ",
+    "resetPitch": "Đặt lại cao độ",
+    "decreaseTempo": "Giảm nhịp độ",
+    "increaseTempo": "Tăng nhịp độ",
+    "resetTempo": "Đặt lại nhịp độ",
+    "reset": "Đặt lại"
   },
   "progress": {
     "separating": "Đang tách: {{title}}",
@@ -262,7 +272,10 @@
     "mute": "Tắt tiếng {{stem}}",
     "unmute": "Bật tiếng {{stem}}",
     "collapseStems": "Thu gọn các bè",
-    "expandStems": "Mở rộng các bè"
+    "expandStems": "Mở rộng các bè",
+    "backingVocal": "Giọng bè",
+    "leadVocal": "Giọng chính",
+    "namedLeadVocal": "Giọng chính ({{name}})"
   },
   "lyrics": {
     "noLyrics": "Không có lời cho bài hát này",
@@ -299,7 +312,11 @@
     "offsetReset": "Đặt lại độ lệch lời",
     "offsetResetShort": "Đặt lại",
     "switchToCentered": "Chuyển lời sang căn giữa",
-    "switchToLeftAligned": "Chuyển lời sang căn trái"
+    "switchToLeftAligned": "Chuyển lời sang căn trái",
+    "singer1": "Ca sĩ 1",
+    "singer2": "Ca sĩ 2",
+    "both": "Cả hai",
+    "singer": "Ca sĩ"
   },
   "songEdit": {
     "title": "Sửa thông tin bài hát",
