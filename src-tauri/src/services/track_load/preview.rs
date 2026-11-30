@@ -36,6 +36,9 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, Manager};
 
+#[path = "preview_multitrack.rs"]
+mod multitrack;
+
 const PREVIEW_CACHE_DIR: &str = "preview-cache";
 /// Longest wait for the startup buffer before decoding starts anyway.
 const STARTUP_BUFFER_TIMEOUT: Duration = Duration::from_secs(20);
@@ -152,12 +155,27 @@ pub(crate) fn start(
 }
 
 fn run(ctx: &PreviewContext) -> Result<(), PlaybackError> {
+    if !ctx.is_active() {
+        return Ok(());
+    }
+    let mut pending = Some(resolve_outcome(ctx)?);
+    if let Some(StreamingPreviewOutcome::Multitrack(resolved)) =
+        pending.take_if(|outcome| matches!(outcome, StreamingPreviewOutcome::Multitrack(_)))
+    {
+        if let Err(error) = multitrack::start(ctx, resolved) {
+            ctx.fail_load(error);
+        }
+        return Ok(());
+    }
     let mut refreshed = false;
     let (cache, pipeline) = loop {
         if !ctx.is_active() {
             return Ok(());
         }
-        let (media, extension) = resolve_url(ctx)?;
+        let (media, extension) = match pending.take() {
+            Some(outcome) => stream_media(ctx, outcome)?,
+            None => resolve_url(ctx)?,
+        };
         let attempt = (|| {
             let file_size = content_length(&media, &ctx.alive())?;
             let cache_dir = ctx.state.shell.app_data_dir.join(PREVIEW_CACHE_DIR);
@@ -237,16 +255,26 @@ fn supervise_preview(ctx: PreviewContext) {
 
 /// The current audio URL and container extension for the context's track.
 fn resolve_url(ctx: &PreviewContext) -> Result<(PreviewMedia, String), PlaybackError> {
-    let outcome = resolve_streaming_preview(
+    stream_media(ctx, resolve_outcome(ctx)?)
+}
+
+fn resolve_outcome(ctx: &PreviewContext) -> Result<StreamingPreviewOutcome, PlaybackError> {
+    resolve_streaming_preview(
         &ctx.app_handle,
         &ctx.source_id,
         &ctx.remote_track_id,
         ctx.cancellation.clone(),
     )
-    .map_err(|error| PlaybackError::Internal(error.message))?;
+    .map_err(|error| PlaybackError::Internal(error.message))
+}
+
+fn stream_media(
+    ctx: &PreviewContext,
+    outcome: StreamingPreviewOutcome,
+) -> Result<(PreviewMedia, String), PlaybackError> {
     match outcome {
         StreamingPreviewOutcome::Multitrack(_) => Err(PlaybackError::Internal(
-            "multitrack preview decoding is not available".into(),
+            "the source changed this preview to a multitrack format".into(),
         )),
         StreamingPreviewOutcome::Stream(resolved) => Ok((
             PreviewMedia::Host {
