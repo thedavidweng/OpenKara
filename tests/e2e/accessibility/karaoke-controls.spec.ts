@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, TestInfo } from "@playwright/test";
 import { E2E_MOCK_DATA } from "@/mock/tauri-mock-data";
 import { createTauriMockScript } from "../fixtures/tauri-mock";
 import AxeBuilder from "@axe-core/playwright";
@@ -28,7 +28,37 @@ async function tabTo(page: Page, target: Locator) {
 
 async function activate(page: Page, target: Locator) {
   await tabTo(page, target);
+  await expectVisibleFocus(target);
   await page.keyboard.press("Enter");
+}
+
+async function expectVisibleFocus(target: Locator) {
+  await expect(target).toBeFocused();
+  await expect
+    .poll(() =>
+      target.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return style.outlineStyle !== "none" || style.boxShadow !== "none";
+      }),
+    )
+    .toBe(true);
+}
+
+async function focusEvidence(
+  page: Page,
+  target: Locator,
+  testInfo: TestInfo,
+  name: string,
+) {
+  await expectVisibleFocus(target);
+  const path = testInfo.outputPath(`keyboard-${name}.png`);
+  await page.screenshot({
+    path,
+    mask: [
+      page.locator('[data-testid="streaming-browser"] [role="status"] svg'),
+    ],
+  });
+  await testInfo.attach(`keyboard-${name}`, { path, contentType: "image/png" });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -93,7 +123,19 @@ test("keyboard journey installs a QR source and reaches karaoke controls through
     exact: true,
   });
   await expect(installed).toContainText("Ready");
-  await a11y.axeCheck();
+  await activate(page, installed.getByRole("button", { name: /More actions/ }));
+  await page.keyboard.press("Home");
+  const disable = page.getByRole("menuitem", { name: "Disable", exact: true });
+  await expect(disable).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(installed).toContainText("Disabled");
+  const enable = installed.getByRole("button", { name: "Enable", exact: true });
+  await tabTo(page, enable);
+  await focusEvidence(page, enable, testInfo, "01-settings-enable");
+  await page.keyboard.press("Enter");
+  await expect(installed).toContainText("Ready");
+  await test.step("Online Sources has zero axe violations", () =>
+    a11y.axeCheck());
   await activate(
     page,
     installed.getByRole("button", { name: "Sign in", exact: true }),
@@ -102,10 +144,12 @@ test("keyboard journey installs a QR source and reaches karaoke controls through
   await expect(
     browser.getByText("Scan the UI-only demo code").first(),
   ).toBeVisible();
-  await activate(
-    page,
-    browser.getByRole("button", { name: "Cancel", exact: true }).first(),
-  );
+  const cancelSignIn = browser
+    .getByRole("button", { name: "Cancel", exact: true })
+    .first();
+  await tabTo(page, cancelSignIn);
+  await focusEvidence(page, cancelSignIn, testInfo, "02-catalog-qr-cancel");
+  await activate(page, cancelSignIn);
   await expect(browser.getByText("Scan the UI-only demo code")).toHaveCount(0);
   await activate(
     page,
@@ -118,33 +162,79 @@ test("keyboard journey installs a QR source and reaches karaoke controls through
     name: "Liked songs",
     exact: true,
   });
-  await tabTo(
-    page,
-    browser.getByRole("tab", { name: "Playlists", exact: true }),
-  );
-  await page.keyboard.press("Home");
-  await expect(favorites).toBeFocused();
-  await page.keyboard.press("ArrowRight");
-  await expect(
-    browser.getByRole("tab", { name: "Playlists", exact: true }),
-  ).toBeFocused();
-  await page.keyboard.press("ArrowLeft");
   const search = browser.getByRole("textbox", { name: "Search source songs" });
   await tabTo(page, search);
+  await expectVisibleFocus(search);
   await page.keyboard.type("Track");
   await page.keyboard.press("Enter");
-  const rows = browser.getByTestId("streaming-track-row");
+  const results = browser.getByRole("tab", {
+    name: "Search results",
+    exact: true,
+  });
+  const playlists = browser.getByRole("tab", {
+    name: "Playlists",
+    exact: true,
+  });
+  await tabTo(page, results);
+  await page.keyboard.press("Home");
+  await expect(favorites).toHaveAttribute("aria-selected", "true");
+  const likedPanel = browser.getByRole("tabpanel", {
+    name: "Liked songs",
+    exact: true,
+  });
+  await expect(likedPanel.getByTestId("streaming-track-row")).toHaveCount(2);
+  await focusEvidence(page, favorites, testInfo, "03-catalog-favorites");
+  await page.keyboard.press("ArrowRight");
+  await expect(playlists).toHaveAttribute("aria-selected", "true");
+  const playlistPanel = browser.getByRole("tabpanel", {
+    name: "Playlists",
+    exact: true,
+  });
+  await expect(
+    playlistPanel.getByRole("button", { name: /Shared playlist/ }),
+  ).toBeVisible();
+  await focusEvidence(page, playlists, testInfo, "04-catalog-playlists");
+  await page.keyboard.press("ArrowRight");
+  await expect(results).toHaveAttribute("aria-selected", "true");
+  const resultPanel = browser.getByRole("tabpanel", {
+    name: "Search results",
+    exact: true,
+  });
+  const rows = resultPanel.getByTestId("streaming-track-row");
   await expect(rows).toHaveCount(2);
+  await focusEvidence(page, results, testInfo, "05-catalog-search");
+  await test.step("StreamingBrowser has zero axe violations", () =>
+    a11y.axeCheck());
+  await tabTo(page, rows.first());
+  await focusEvidence(
+    page,
+    rows.first(),
+    testInfo,
+    "06-catalog-play-and-queue",
+  );
+  // Enter plays this track and queues the following playable track.
   await activate(page, rows.first());
   await expect(
     page.getByRole("button", { name: "Pause", exact: true }),
   ).toBeVisible();
   const queue = page.getByRole("button", { name: /^Queue/ });
+  await expect(queue).toHaveAccessibleName("Queue 1");
   await activate(page, queue);
+  await expect(queue).toHaveAttribute("aria-pressed", "true");
+  const queuePanel = page.getByTestId("queue-panel");
   await expect(
-    page.getByText("Plugin Library: Second Track").last(),
+    queuePanel.getByText("Plugin Library: Second Track", { exact: true }),
   ).toBeVisible();
+  const queuedItem = queuePanel.getByRole("button", {
+    name: "Reorder Plugin Library: Second Track",
+    exact: true,
+  });
+  await tabTo(page, queuedItem);
+  await focusEvidence(page, queuedItem, testInfo, "07-queue-item");
+  await test.step("Queue has zero axe violations", () => a11y.axeCheck());
   await activate(page, queue);
+  await expect(queuePanel).toBeHidden();
+  await expectVisibleFocus(queue);
   const sound = page.getByRole("button", {
     name: "Sound controls",
     exact: true,
@@ -156,12 +246,14 @@ test("keyboard journey installs a QR source and reaches karaoke controls through
   for (const row of await stemRows.all()) {
     const mute = row.getByRole("button");
     await tabTo(page, mute);
+    await expectVisibleFocus(mute);
     await page.keyboard.press("Space");
     await expect(mute).toHaveAttribute("aria-pressed", "true");
     await page.keyboard.press("Enter");
     await expect(mute).toHaveAttribute("aria-pressed", "false");
     const slider = row.getByRole("slider");
     await tabTo(page, slider);
+    await expectVisibleFocus(slider);
     await page.keyboard.press("Home");
     await expect(slider).toHaveValue("0");
     await page.keyboard.press("End");
@@ -171,42 +263,74 @@ test("keyboard journey installs a QR source and reaches karaoke controls through
     await page.keyboard.press("ArrowRight");
     await expect(slider).toHaveValue("100");
   }
+  await focusEvidence(
+    page,
+    stemRows.last().getByRole("slider"),
+    testInfo,
+    "08-player-stems",
+  );
+  const pitch = page.getByRole("group", { name: "Pitch", exact: true });
+  const tempo = page.getByRole("group", { name: "Tempo", exact: true });
+  await activate(
+    page,
+    pitch.getByRole("button", { name: "Decrease pitch", exact: true }),
+  );
+  await expect(pitch).toContainText("-1 st");
   await activate(
     page,
     page.getByRole("button", { name: "Increase pitch", exact: true }),
   );
-  await expect(
-    page.getByRole("group", { name: "Pitch", exact: true }),
-  ).toContainText("+1 st");
+  await expect(pitch).toContainText("0 st");
+  await activate(
+    page,
+    pitch.getByRole("button", { name: "Increase pitch", exact: true }),
+  );
+  await expect(pitch).toContainText("+1 st");
+  await activate(
+    page,
+    pitch.getByRole("button", { name: "Reset pitch", exact: true }),
+  );
+  await expect(pitch).toContainText("0 st");
   await activate(
     page,
     page.getByRole("button", { name: "Decrease tempo", exact: true }),
   );
-  await expect(
-    page.getByRole("group", { name: "Tempo", exact: true }),
-  ).toContainText("0.95x");
-  await a11y.axeForThemes();
-  await page.screenshot({
-    path: testInfo.outputPath("keyboard-sound-controls.png"),
-  });
+  await expect(tempo).toContainText("0.95x");
   await activate(
     page,
-    page.getByRole("button", { name: "Reset pitch", exact: true }),
+    tempo.getByRole("button", { name: "Increase tempo", exact: true }),
   );
+  await expect(tempo).toContainText("1.00x");
+  await activate(
+    page,
+    tempo.getByRole("button", { name: "Increase tempo", exact: true }),
+  );
+  await expect(tempo).toContainText("1.05x");
   await activate(
     page,
     page.getByRole("button", { name: "Reset tempo", exact: true }),
   );
+  await expect(tempo).toContainText("1.00x");
+  await focusEvidence(
+    page,
+    tempo.getByRole("button", { name: "Reset tempo", exact: true }),
+    testInfo,
+    "09-player-pitch-tempo-reset",
+  );
+  await test.step("Player sound controls have zero axe violations in both themes", () =>
+    a11y.axeForThemes());
   await page.keyboard.press("Escape");
   await expect(sound).toBeFocused();
   await expect(sound).toHaveAttribute("aria-expanded", "false");
   const seek = page.getByRole("slider", { name: "Seek", exact: true });
   await tabTo(page, seek);
+  await expectVisibleFocus(seek);
   await page.keyboard.press("Home");
   await page.keyboard.press("ArrowRight");
   await expect
     .poll(async () => Number(await seek.getAttribute("aria-valuenow")))
     .toBeGreaterThanOrEqual(5000);
+  await focusEvidence(page, seek, testInfo, "10-player-seek");
   expect(errors).toEqual([]);
 });
 
