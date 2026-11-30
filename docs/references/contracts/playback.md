@@ -45,6 +45,31 @@ drops only after audio, decode, and download stop. Preview lyrics use metadata
 keyed by `(source_id, remote_id)` and the existing host lyric provider chain.
 They do not write lyrics or negative-cache entries to the library.
 
+#### Multitrack Online Preview
+
+A `kind: "multitrack"` resolution with `container.format: "kit_mux_v1"` plays
+as dynamic preview stems. One sequential ranged GET reads the container. Only
+one connection is open at a time. The demuxer writes each declared stem to
+`<app_data>/preview-cache/mux-<request_id>/`. It validates other entries and
+discards them. Each stem has its own Symphonia decoder.
+
+All stems use one lockstep clock (ADR 0006). If one stem is below low water,
+all stems output silence and no stem advances. A seek inside downloaded bytes
+is immediate. A seek past the download frontier waits for the download.
+Cancellation releases a waiting reader.
+
+A dropped connection resumes with `Range: bytes=<received_bytes>-` on the same
+parser. The resumed `Content-Range` must start at `<received_bytes>` and keep
+the same total size. A `403`, a `410`, or an expired descriptor resolves the
+track again one time. The new resolution must declare the same stems and size.
+The decoders continue without a rebuild or a seek, so the stems do not drift.
+A second expiry, three failed attempts without progress, or a changed
+resolution stops the preview and reports `playback-error`.
+
+The host deletes the session directory when the preview stops, is cancelled,
+is replaced, ends, or fails. A multitrack preview writes no library song,
+stem, or playlist row. It starts no separation job.
+
 ### Peak envelope 可视化（#87）
 
 `get_audio_peaks` 返回 `AudioPeakSnapshot { writeIndex: u64, peaks: [[f32; 2]; N] }`。
