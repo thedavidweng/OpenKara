@@ -2527,9 +2527,9 @@
   },
   {
     "type": "file",
-    "url": "https://registry.npmjs.org/ws/-/ws-8.22.0.tgz",
-    "sha512": "61d82073df3bf913b40275ad67fed6abd16d36f72b2f56ff44ed2e77d9968d43e00ebb00030412179d6c9b6866d57a1f6d4ff88e4a4612c2c5b1967153ed433a",
-    "dest-filename": "ws-8.22.0.tgz",
+    "url": "https://registry.npmjs.org/ws/-/ws-8.23.1.tgz",
+    "sha512": "d6bcd60d237434e8b7b69c201ec404c63591a0a506b630a427681945a691b738582dba0ccad388f698fd3d4ef20a0637edabaa75de0ec8ba1f6436e47ae6663c",
+    "dest-filename": "ws-8.23.1.tgz",
     "dest": "flatpak-node/pnpm-tarballs"
   },
   {
