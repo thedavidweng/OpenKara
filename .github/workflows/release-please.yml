@@ -143,7 +143,7 @@ jobs:
 
           if git rev-parse -q --verify "refs/tags/${TAG_NAME}" >/dev/null; then
             echo "Local tag ${TAG_NAME} already exists"
-          elif git ls-remote --tags origin "refs/tags/${TAG_NAME}" | grep -q .; then
+          elif grep -q . < <(git ls-remote --tags origin "refs/tags/${TAG_NAME}"); then
             echo "Remote tag ${TAG_NAME} already exists"
             git fetch origin "refs/tags/${TAG_NAME}:refs/tags/${TAG_NAME}"
           else

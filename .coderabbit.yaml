@@ -103,7 +103,7 @@ knowledge_base:
   code_guidelines:
     enabled: true
     filePatterns:
-      - files: CONTEXT.md
+      - files: GLOSSARY.md
         applyTo: "**/*"
       - files: AGENTS.md
         applyTo: "**/*"

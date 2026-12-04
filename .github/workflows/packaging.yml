@@ -101,9 +101,9 @@ jobs:
           cats=$(jq -r '.categories | join(",")' classification.json)
           full_ci=$(jq -r '.heavyEnabled or (.categories | index("packaging_inputs") != null)' classification.json)
           {
-            echo "packaging_inputs=$(echo "$cats" | grep -q 'packaging_inputs' && echo true || echo false)"
-            echo "packaging_workflow=$(echo "$cats" | grep -Eq 'packaging_workflow|ci_workflow' && echo true || echo false)"
-            echo "release_metadata=$(echo "$cats" | grep -q 'release_metadata' && echo true || echo false)"
+            echo "packaging_inputs=$(grep -q 'packaging_inputs' <<< "$cats" && echo true || echo false)"
+            echo "packaging_workflow=$(grep -Eq 'packaging_workflow|ci_workflow' <<< "$cats" && echo true || echo false)"
+            echo "release_metadata=$(grep -q 'release_metadata' <<< "$cats" && echo true || echo false)"
             echo "full_ci=$full_ci"
           } >> "$GITHUB_OUTPUT"
 

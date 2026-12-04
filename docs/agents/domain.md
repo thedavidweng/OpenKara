@@ -4,7 +4,7 @@ How engineering skills should consume this repo's domain documentation.
 
 ## Before exploring, read these
 
-- **`CONTEXT.md`** at the repo root (domain glossary and preferred terms)
+- **`GLOSSARY.md`** at the repo root (domain glossary and preferred terms)
 - **`docs/adr/`** — ADRs that touch the area you will change
 
 If a file is missing, proceed silently. Do not create domain docs up front.
@@ -17,7 +17,7 @@ Single-context:
 
 ```text
 /
-├── CONTEXT.md
+├── GLOSSARY.md
 ├── docs/adr/
 └── src/
 ```
@@ -28,7 +28,7 @@ repo gains monorepo packages with separate domain files.
 ## Vocabulary
 
 When output names a domain concept (issue title, proposal, test name), use the
-term as defined in `CONTEXT.md`. Do not use synonyms the glossary avoids.
+term as defined in `GLOSSARY.md`. Do not use synonyms the glossary avoids.
 
 If the concept is not in the glossary, either the project does not use that
 language (reconsider) or there is a real gap (note it for domain modeling).
