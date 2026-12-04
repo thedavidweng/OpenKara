@@ -246,7 +246,7 @@ jobs:
             os: macos-15
             ort_target: aarch64-apple-darwin
             artifact_prefix: release-separation-smoke-aarch64-apple
-    uses: $/.github/workflows/reusable-separation-smoke.yml
+    uses: ./.github/workflows/reusable-separation-smoke.yml # zizmor: ignore[self-repository] Uses the definition from this checkout.
     with:
       name: ${{ matrix.name }}
       os: ${{ matrix.os }}
@@ -259,7 +259,7 @@ jobs:
     # Display scaling matrix stays on Nightly to keep release wall-clock shorter.
     name: Release Windows installed-app smoke
     needs: [prepare-release, verify-nightly-evidence]
-    uses: $/.github/workflows/reusable-windows-installed-app.yml
+    uses: ./.github/workflows/reusable-windows-installed-app.yml # zizmor: ignore[self-repository] Uses the definition from this checkout.
     with:
       openkara_version: ${{ needs.prepare-release.outputs.version }}
       artifact_prefix: release-windows-installed-app
@@ -284,7 +284,7 @@ jobs:
     # One arch for install lifecycle. Publish still builds Intel + AS installers.
     name: Release macOS installed-app smoke (Apple Silicon)
     needs: [prepare-release, verify-nightly-evidence]
-    uses: $/.github/workflows/reusable-macos-installed-app-smoke.yml
+    uses: ./.github/workflows/reusable-macos-installed-app-smoke.yml # zizmor: ignore[self-repository] Uses the definition from this checkout.
     with:
       openkara_version: ${{ needs.prepare-release.outputs.version }}
       artifact_prefix: release-macos-installed-app-aarch64
@@ -311,7 +311,7 @@ jobs:
   release-macos-intel-installed-smoke:
     name: Release macOS installed-app smoke (Intel)
     needs: [prepare-release, verify-nightly-evidence]
-    uses: $/.github/workflows/reusable-macos-installed-app-smoke.yml
+    uses: ./.github/workflows/reusable-macos-installed-app-smoke.yml # zizmor: ignore[self-repository] Uses the definition from this checkout.
     with:
       openkara_version: ${{ needs.prepare-release.outputs.version }}
       artifact_prefix: release-macos-installed-app-x86_64
@@ -338,7 +338,7 @@ jobs:
   release-linux-installed-smoke:
     name: Release Linux installed-app smoke (x64)
     needs: [prepare-release, verify-nightly-evidence]
-    uses: $/.github/workflows/reusable-linux-installed-app-smoke.yml
+    uses: ./.github/workflows/reusable-linux-installed-app-smoke.yml # zizmor: ignore[self-repository] Uses the definition from this checkout.
     with:
       openkara_version: ${{ needs.prepare-release.outputs.version }}
       artifact_prefix: release-linux-installed-app-x86_64
@@ -818,7 +818,7 @@ jobs:
           asset_names="$(gh release view "${RELEASE_TAG}" --repo "${GH_REPO}" --json assets --jq '[.assets[].name] | join("\n")')"
           missing=0
           for name in "${required_assets[@]}"; do
-            if ! printf '%s\n' "${asset_names}" | grep -Fxq "${name}"; then
+            if ! grep -Fxq "${name}" <<< "${asset_names}"; then
               echo "::error::Release ${RELEASE_TAG} is missing required asset ${name}"
               missing=1
             fi

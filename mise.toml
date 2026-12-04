@@ -1,8 +1,56 @@
 [tools]
-hk = "2.9.0"
+hk = "2.11.0"
+"aqua:jdx/jactionlint" = "2.6.0"
+zizmor = "1.31.1"
 node = "lts"
 pnpm = "12.15.0"
 rust = "1.99.1"
 
 [hooks]
 postinstall = "hk install --mise"
+
+[tasks.check]
+run = """
+node --run format
+cargo fmt --manifest-path src-tauri/Cargo.toml --check
+node --run lint
+pnpm knip --no-progress
+node --run check:duplication
+node --run check:standards
+"""
+
+[tasks.test]
+run = "pnpm test"
+
+[tasks.lint-workflows]
+run = """
+jactionlint --profile default .github/workflows/*.yml
+zizmor --no-online-audits .github/workflows
+"""
+
+[tasks.conventions]
+run = '''
+for f in CLAUDE.md GEMINI.md .cursorrules .windsurfrules .clinerules CONTEXT.md .mise.toml; do
+  if [ -e "$f" ]; then echo "forbidden/legacy file: $f"; exit 1; fi
+done
+# Cap comment density at 5%, or at the existing ratio where it already exceeds 5%.
+git grep -h -I -E '[^[:space:]]' -- \
+  ':(glob)src/**/*.[jt]s' ':(glob)src/**/*.[jt]sx' \
+  ':(glob)website/**/*.[jt]s' ':(glob)website/**/*.[jt]sx' \
+  ':(glob)src-tauri/src/**/*.rs' \
+  ':(exclude,glob)**/*.test.*' ':(exclude,glob)**/*.spec.*' ':(exclude,glob)**/__tests__/**' \
+  ':(exclude,glob)**/tests/**' ':(exclude,glob)**/tests.rs' |
+  awk -v cap_comments=5 -v cap_lines=100 '
+    /^[[:space:]]*(\/\/|\/\*|\*)/ && !/^[[:space:]]*\/\/(go:|nolint)/ { comments++ }
+    END {
+      if (comments * cap_lines > NR * cap_comments) {
+        printf "comment budget exceeded: %.3f%% > %.3f%% (%d comment lines in %d non-blank lines)\n",
+          100 * comments / NR, 100 * cap_comments / cap_lines, comments, NR
+        exit 1
+      }
+    }
+  '
+'''
+
+[tasks.gate]
+run = ["mise run check ::: lint-workflows ::: conventions", "mise run test"]

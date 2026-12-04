@@ -533,7 +533,7 @@ jobs:
           manifest-path: src-tauri/Cargo.toml
 
   workflow-lint:
-    name: Workflow lint
+    name: Workflow lint and security
     runs-on: ubuntu-24.04
     timeout-minutes: 5
 
@@ -768,7 +768,7 @@ jobs:
 
       - name: Verify Cargo is not broken
         run: |
-          if cargo --version 2>&1 | grep -qi "rustup-init"; then
+          if grep -qi "rustup-init" < <(cargo --version 2>&1); then
             echo "Broken cargo detected, reinstalling toolchain..."
             rm -rf "$HOME/.cargo"
           fi

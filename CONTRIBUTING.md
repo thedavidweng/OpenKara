@@ -24,10 +24,10 @@ release-sensitive or cross-stack checks.
 
 ## Checks
 
-hk manages Git hooks via mise. `mise install` installs them. `pre-commit`
-formats staged files and runs knip. The mandatory `pre-push` gate runs format,
-Rust format, lint, knip, standards, and patch coverage checks. Never push with
-`--no-verify` or set `HK=0`. Run the rest before you open a pull request.
+Run `mise install` to install the tools and hooks. The pre-push hook runs
+`mise run gate`, including frontend and Rust format checks, frontend lint,
+dependency and duplication checks, workflow audits, and frontend tests.
+Run the checks below for the areas your pull request changes.
 
 ```bash
 node --run lint                                  # frontend lint

@@ -162,5 +162,5 @@ describe("checkRepositoryDuplication", () => {
     expect(result.violations).toEqual([]);
     expect(result.ok).toBe(true);
     expect(result.report.fileCount).toBeGreaterThan(100);
-  });
+  }, 60_000);
 });

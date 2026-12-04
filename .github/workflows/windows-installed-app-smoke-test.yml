@@ -59,7 +59,7 @@ jobs:
             echo 'run=true' >> "$GITHUB_OUTPUT"
           else
             files=$(gh api --paginate --jq '.[].filename' "repos/$GITHUB_REPOSITORY/pulls/$PR/files")
-            if printf '%s\n' "$files" | grep -Eq '^(\.github/workflows/.*|src-tauri/(build\.rs|common-controls\.manifest|src/commands/runtime_(bootstrap|worker)\.rs|src/separator/(webgpu|runtime_bootstrap|artifacts)\.rs|src/runtime_bootstrap_regression\.rs))$'; then
+            if grep -Eq '^(\.github/workflows/.*|src-tauri/(build\.rs|common-controls\.manifest|src/commands/runtime_(bootstrap|worker)\.rs|src/separator/(webgpu|runtime_bootstrap|artifacts)\.rs|src/runtime_bootstrap_regression\.rs))$' <<< "$files"; then
               echo 'run=true' >> "$GITHUB_OUTPUT"
             else
               echo 'run=false' >> "$GITHUB_OUTPUT"
@@ -69,7 +69,7 @@ jobs:
     name: Windows installed-app (branch)
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    uses: $/.github/workflows/reusable-windows-installed-app.yml
+    uses: ./.github/workflows/reusable-windows-installed-app.yml # zizmor: ignore[self-repository] Uses the definition from this checkout.
     with:
       openkara_version: "0.0.0-test"
       artifact_prefix: test-windows-installed-app
