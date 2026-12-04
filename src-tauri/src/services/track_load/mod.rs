@@ -9,6 +9,10 @@
 #[cfg(feature = "streaming-sources")]
 pub(crate) mod preview;
 #[cfg(feature = "streaming-sources")]
+mod preview_mux;
+#[cfg(all(test, feature = "streaming-sources"))]
+mod preview_mux_tests;
+#[cfg(feature = "streaming-sources")]
 mod preview_stream;
 pub(crate) mod reconnect;
 mod request;
@@ -36,6 +40,39 @@ use rusqlite::Connection;
 use source::{PlaybackSourceLoad, RemoteContent, StreamingPlaybackSource};
 use std::{path::PathBuf, sync::Arc};
 use tauri::{AppHandle, Runtime};
+
+/// Feeds `container` through the production demuxer, in single-byte and
+/// whole-buffer pushes, and asserts each declared stem holds exactly the
+/// expected payload for its entry id.
+#[cfg(all(test, feature = "streaming-sources"))]
+pub(crate) fn assert_mux_demuxes_exactly(
+    container: &[u8],
+    specs: &[crate::catalog::PreviewStemSpec],
+    expected: &[(u8, Vec<u8>)],
+) {
+    use std::io::Read;
+
+    assert_eq!(specs.len(), expected.len(), "stem count");
+    for step in [1, container.len().max(1)] {
+        let root = tempfile::tempdir().unwrap();
+        let session =
+            preview_mux::MuxSession::new(root.path(), 1, specs, Arc::new(|| true)).unwrap();
+        let mut demuxer = preview_mux::MuxDemuxer::new(Arc::clone(&session)).unwrap();
+        for part in container.chunks(step) {
+            demuxer.push(part).unwrap();
+        }
+        demuxer.finish().unwrap();
+        for (spec, mut source) in session.sources().unwrap() {
+            let (_, payload) = expected
+                .iter()
+                .find(|(entry_id, _)| *entry_id == spec.entry_id)
+                .unwrap_or_else(|| panic!("no expected payload for entry {}", spec.entry_id));
+            let mut actual = Vec::new();
+            source.read_to_end(&mut actual).unwrap();
+            assert_eq!(&actual, payload, "entry {} step {step}", spec.entry_id);
+        }
+    }
+}
 
 /// Start loading `song_id` and return the loading snapshot the coordinator
 /// published. Decode, download and installation continue on a background

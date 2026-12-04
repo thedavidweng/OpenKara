@@ -104,6 +104,7 @@ test.describe("Playback volume rail layout geometry", () => {
       is_playing: true,
       has_stems: true,
       stem_mode: "two_stem",
+      preview_stems: [],
       stem_volumes: { vocals: 1, drums: 1, bass: 1, other: 1 },
       volume: 1,
     });

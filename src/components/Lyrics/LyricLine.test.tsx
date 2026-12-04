@@ -93,6 +93,41 @@ describe("LyricLine", () => {
     expect(markup).not.toContain("group-hover/line:underline");
   });
 
+  test("puts the left-aligned singer badge above both lyric and roman columns", () => {
+    const host = document.createElement("div");
+    host.innerHTML = renderToStaticMarkup(
+      <LyricLine
+        lineIndex={0}
+        line={{
+          time_ms: 0,
+          text: "君の",
+          words: [{ text: "君の", time_ms: 0, end_ms: 2000, roman: "kimi no" }],
+          bg_words: [{ text: "harmony", time_ms: 0, end_ms: 2000 }],
+          roman: "kimi no",
+          section: null,
+          agent: { id: "v1", label: "Alex", slot: "Singer1" },
+        }}
+        state="active"
+        lyricsFontStep={0}
+        romanizedText="kimi no"
+        alignment="left"
+      />,
+    );
+    const grid = host.querySelector("button")!;
+    const badge = host.querySelector("[data-singer-slot]")!;
+    expect(badge.parentElement).toBe(grid);
+    expect(badge.classList.contains("col-span-full")).toBe(true);
+    const bg = host.querySelector<HTMLElement>("[data-lyrics-bg]")!;
+    expect(bg.className).toContain("text-[var(--color-text-dim)]");
+    expect(bg.style.opacity).toBe("1");
+    expect(grid.children[0]).toBe(badge);
+    expect(
+      grid.children[1].querySelector("[data-karaoke-fill]"),
+    ).not.toBeNull();
+    expect(grid.children[1].querySelector("[data-lyrics-bg]")).not.toBeNull();
+    expect(grid.children[2].hasAttribute("data-lyrics-roman")).toBe(true);
+  });
+
   test("renders seekable lines with cursor-pointer and hover highlight", () => {
     const markup = renderToStaticMarkup(
       <LyricLine

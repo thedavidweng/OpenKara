@@ -6,6 +6,7 @@ import { NowPlayingInfo } from "./NowPlayingInfo";
 import { PlayControls } from "./PlayControls";
 import { SeekBar } from "./SeekBar";
 import { VolumeSliders } from "./VolumeSliders";
+import { KeyTempoControls } from "./KeyTempoControls";
 import { QueueButton } from "./QueueButton";
 import { AudioLevelSlider } from "./AudioLevelSlider";
 import { RemoteReconnectIndicator } from "./RemoteReconnectIndicator";
@@ -139,6 +140,7 @@ export function PlaybackBar({
           style={{ gap: layoutTokens.rightZoneGap }}
         >
           <QueueButton />
+          <KeyTempoControls />
           <VolumeSliders density={density} previewMode={previewMode} />
 
           <div

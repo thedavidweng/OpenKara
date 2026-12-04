@@ -14,13 +14,16 @@
 4. `seek(ms: u64) -> PlaybackStateSnapshot`
 5. `set_volume(level: f32) -> PlaybackStateSnapshot`
 6. `set_stem_volume(stem: StemName, level: f32) -> PlaybackStateSnapshot`
+   6a. `set_preview_stem_state(stem_id: String, volume: Option<f32>, muted: Option<bool>) -> PlaybackStateSnapshot` — see below.
+   6b. `set_pitch_semitones(semitones: i8) -> PlaybackStateSnapshot` — clamps to `-6..=6`. The default is `0`.
+   6c. `set_tempo_rate(rate: f32) -> PlaybackStateSnapshot` — clamps to `0.50..=1.50`. The default is `1.0`. A NaN value selects `1.0`.
 7. `load_stems() -> PlaybackStateSnapshot`
 8. `get_playback_state() -> PlaybackStateSnapshot`
 9. `get_audio_peaks() -> AudioPeakSnapshot` — 只读命令，拷贝 lock-free peak ring 快照（不持 playback mutex）
 10. `set_preload_candidate(song_id: Option<String>) -> ()` — #88 无缝播放预加载命令（见下）
 11. `playback-position` 事件 payload 为 `{ ms: u64, transport_generation: u64, snapshot: PlaybackStateSnapshot }`
-12. `track-transitioned` 事件 payload 为 `{ transitionSerial: u64, preloadGeneration: u64, fromSongId: String, toSongId: String, state: PlaybackStateSnapshot }` — #88/#89 无缝换轨通知（见下）
-13. `playback-ended` 事件 payload 为 `{ songId: String }` — 播放结束通知（见下）
+12. `track-transitioned` 事件 payload 为 `{ transition_serial: u64, from_song_id: String, to_song_id: String, state: PlaybackStateSnapshot }` — #88/#89 无缝换轨通知（见下）
+13. `playback-ended` 事件 payload 为 `{ song_id: String }` — 播放结束通知（见下）
 14. `get_waveform(hash: String, buckets: Option<usize>) -> Vec<f32>` — #90 波形 seekbar 命令（见下）
 
 ### Online Preview
@@ -44,7 +47,76 @@ drops only after audio, decode, and download stop. Preview lyrics use metadata
 keyed by `(source_id, remote_id)` and the existing host lyric provider chain.
 They do not write lyrics or negative-cache entries to the library.
 
+#### Multitrack Online Preview
+
+A `kind: "multitrack"` resolution with `container.format: "kit_mux_v1"` plays
+as dynamic preview stems. One sequential ranged GET reads the container. Only
+one connection is open at a time. The demuxer writes each declared stem to
+`<app_data>/preview-cache/mux-<request_id>/`. It validates other entries and
+discards them. Each stem has its own Symphonia decoder. A new preview never
+deletes the directory of another preview. The host removes directories that
+an earlier process left once, before the first multitrack session.
+
+All stems use one lockstep clock (ADR 0006). If one stem is below low water,
+all stems output silence and no stem advances. Each ring uses half its capacity
+as high water and one fortieth as low water. A pending seek or flush keeps all
+stems silent until every decoder discards old frames and fills its ring again.
+
+Ogg stems start before the final pages arrive. Before a stem is complete, a seek
+can reopen the source and decode packets from the start to the exact target
+frame. A seek inside downloaded bytes needs no network request. A seek past the
+download frontier waits for the download. After the stem is complete, a reopened
+Ogg reader uses native seeking. Cancellation and cleanup abort a waiting reader,
+including a decoder blocked inside an Ogg page read.
+
+A dropped connection resumes with `Range: bytes=<received_bytes>-` on the same
+parser. The resumed `Content-Range` must start at `<received_bytes>` and keep
+the same total size. A `403`, a `410`, or an expired descriptor resolves the
+track again one time. The new resolution must declare the same stems and size.
+The decoders continue without a rebuild or a seek, so the stems do not drift.
+A second expiry, three failed attempts without progress, or a changed
+resolution stops the preview and reports `playback-error`.
+
+The host deletes the session directory when the preview stops, is cancelled,
+is replaced, ends, or fails. A multitrack preview writes no library song,
+stem, or playlist row. It starts no separation job.
+
 ### Peak envelope 可视化（#87）
+
+### Pitch, tempo, and the song clock
+
+Pitch and tempo apply to the mixed stereo bus for local songs and Online Preview.
+All stems keep one source clock. WSOLA changes duration without a pitch change.
+A cubic fractional-delay resampler then applies the pitch ratio. The processor
+allocates its buffers before the output callback. It uses no locks or unsafe code.
+At `0 st` and `1.00x`, the processor bypasses all buffers with no added latency.
+
+`position_ms` counts consumed source frames, not device frames or wall time.
+At `0.50x`, one second of output advances about 500 ms in the song.
+Pitch alone does not change this rate. The processor can read ahead by one
+window and its search range. Read-ahead frames do not advance `position_ms`.
+Only presented frames advance it. Thus a change from bypass to `0.50x`
+advances the clock by half of each callback. The frontend uses `tempo_rate` between position events.
+Pause keeps the processor state. A live pitch or tempo change keeps queued audio
+and the source position. A return to `0 st` and `1.00x` drains the read-ahead
+window without reading more source frames. Audio then uses the bit-exact bypass
+again. The same callback fills any remaining output frames through the bypass.
+Seek uses song milliseconds and clears processor history.
+Stop, source replacement, and stem replacement also clear processor history.
+
+Each new local or preview load resets pitch to `0` and tempo to `1.0`.
+Gapless and crossfade track promotion also reset both values. When pitch or
+tempo is active, the current song drains through the processor before gapless
+promotion. It does not use a crossfade overlap.
+
+Natural preview completion requires EOF and drained buffers on every stem,
+including the processor tail. It does not depend on duration metadata.
+Before completion, `position_ms` follows presented frames without a metadata cap.
+The snapshot reports the larger of the duration estimate and `position_ms + 1`,
+so `position_ms` stays below `duration_ms` while audio remains.
+Completion sets `duration_ms` and `position_ms` from presented source frames.
+This replaces any supplied container duration. A snapshot also checks for EOF,
+including EOF that arrives after the final audio callback.
 
 `get_audio_peaks` 返回 `AudioPeakSnapshot { writeIndex: u64, peaks: [[f32; 2]; N] }`。
 
@@ -201,6 +273,28 @@ source-domain mix bus (all stems popped over the same [frame, frame+budget) rang
 2. 目标 stem 固定为 `vocals | drums | bass | other`
 3. 未加载 stems 时调用仍返回当前快照；不会隐式触发 stem 解码
 
+### Command: `set_preview_stem_state`
+
+**Input**
+
+```json
+{
+  "stem_id": "lead_vocal_0",
+  "volume": 0.5,
+  "muted": null
+}
+```
+
+**Semantics**
+
+1. The command changes only the dynamic stems of the current Online Preview.
+2. A `null` field keeps the current value. `volume` is clamped to `0.0..1.0`.
+3. The command fails with `InvalidPlaybackState` when no dynamic stem has this `stem_id`.
+4. A muted stem or a stem with volume `0.0` still consumes audio frames. All dynamic stems share one transport clock (ADR 0006).
+5. If one dynamic stem is below its low-water mark, all stems output silence. No stem advances until every stem is above its high-water mark. This holds at startup, after seek, and after pause and resume.
+6. `seek` sends the same target frame to every dynamic stem.
+7. Existing `set_stem_volume` does not change dynamic stems.
+
 ### Command: `load_stems`
 
 **Output:** `PlaybackStateSnapshot`
@@ -236,19 +330,24 @@ source-domain mix bus (all stems popped over the same [frame, frame+budget) rang
 
 ### Shared type: `PlaybackStateSnapshot`
 
-| Field                  | Type                                              | Notes                                                                              |
-| ---------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `song_id`              | `Option<String>`                                  | 当前未加载轨道时为 `null`                                                          |
-| `transport_generation` | `u64`                                             | 单调 transport 代号；新歌加载、resume、pause、seek、无缝换轨（gapless swap）时递增 |
-| `state`                | `"idle" \| "loading" \| "playing" \| "buffering"` | 后端 transport 生命周期；暂停由 `is_playing=false` 表示                            |
-| `is_playing`           | `bool`                                            | 当前是否处于播放推进状态                                                           |
-| `position_ms`          | `u64`                                             | 当前播放位置（由 `render_frame` 推导，非墙钟）                                     |
-| `duration_ms`          | `Option<u64>`                                     | 未加载轨道时为 `null`                                                              |
-| `buffered_ms`          | `u64`                                             | 已缓冲的最大安全播放位置（ms）；整轨模式 = `duration_ms`                           |
-| `volume`               | `f32`                                             | `0.0..1.0`                                                                         |
-| `stem_volumes`         | `{ vocals, drums, bass, other }`                  | 各 stem 音量                                                                       |
-| `has_stems`            | `bool`                                            | 当前是否已挂载 stems                                                               |
-| `stem_mode`            | `"two_stem" \| "four_stem" \| null`               | 当前 stem 模式                                                                     |
+| Field                  | Type                                              | Notes                                                                                          |
+| ---------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `song_id`              | `Option<String>`                                  | 当前未加载轨道时为 `null`                                                                      |
+| `transport_generation` | `u64`                                             | 单调 transport 代号；新歌加载、resume、pause、seek、无缝换轨（gapless swap）时递增             |
+| `state`                | `"idle" \| "loading" \| "playing" \| "buffering"` | 后端 transport 生命周期；暂停由 `is_playing=false` 表示                                        |
+| `is_playing`           | `bool`                                            | 当前是否处于播放推进状态                                                                       |
+| `position_ms`          | `u64`                                             | 当前播放位置（由 `render_frame` 推导，非墙钟）                                                 |
+| `duration_ms`          | `Option<u64>`                                     | 未加载轨道时为 `null`                                                                          |
+| `buffered_ms`          | `u64`                                             | 已缓冲的最大安全播放位置（ms）；整轨模式 = `duration_ms`                                       |
+| `volume`               | `f32`                                             | `0.0..1.0`                                                                                     |
+| `stem_volumes`         | `{ vocals, drums, bass, other }`                  | 各 stem 音量                                                                                   |
+| `has_stems`            | `bool`                                            | 当前是否已挂载 stems                                                                           |
+| `stem_mode`            | `"two_stem" \| "four_stem" \| null`               | 当前 stem 模式                                                                                 |
+| `preview_stems`        | `PreviewStemChannel[]`                            | Dynamic stems of the current Online Preview. Empty for local songs and single-stream previews. |
+| `pitch_semitones`      | `i8`                                              | Pitch transpose, `-6..=6`. Default `0`.                                                        |
+| `tempo_rate`           | `f32`                                             | Song-time rate, `0.50..=1.50`. Default `1.0`.                                                  |
+
+`PreviewStemChannel` is `{ id: String, role: "accompaniment" | "lead_vocal" | "backing_vocal", label: Option<String>, volume: f32, muted: bool }`. The default is `volume = 1.0` and `muted = false`. A preview has 1 to 8 stems.
 
 **Transport state 语义：**
 
@@ -337,7 +436,23 @@ playing ↔ playing（pause/resume，通过 isPlaying 区分）
 {
   "transition_serial": 1,
   "from_song_id": "sha256 hash string",
-  "to_song_id": "sha256 hash string"
+  "to_song_id": "sha256 hash string",
+  "state": {
+    "state": "playing",
+    "is_playing": true,
+    "position_ms": 0,
+    "duration_ms": 180000,
+    "song_id": "sha256 hash string",
+    "transport_generation": 2,
+    "buffered_ms": 180000,
+    "volume": 1.0,
+    "stem_volumes": { "vocals": 1.0, "drums": 1.0, "bass": 1.0, "other": 1.0 },
+    "has_stems": false,
+    "stem_mode": null,
+    "preview_stems": [],
+    "pitch_semitones": 0,
+    "tempo_rate": 1.0
+  }
 }
 ```
 

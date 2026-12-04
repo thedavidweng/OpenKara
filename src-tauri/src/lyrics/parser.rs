@@ -22,6 +22,21 @@ impl WordToken {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LyricAgentSlot {
+    Singer1,
+    Singer2,
+    Group,
+    Other,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LyricAgent {
+    pub id: String,
+    pub label: Option<String>,
+    pub slot: LyricAgentSlot,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LyricLine {
     pub time_ms: u64,
     pub text: String,
@@ -29,6 +44,8 @@ pub struct LyricLine {
     pub bg_words: Option<Vec<WordToken>>,
     pub section: Option<String>,
     pub roman: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<LyricAgent>,
 }
 
 pub fn has_word_tokens(lines: &[LyricLine]) -> bool {
@@ -126,6 +143,7 @@ pub fn parse_lrc(lrc: &str) -> Result<Vec<LyricLine>> {
                 bg_words: None,
                 section: None,
                 roman: None,
+                agent: None,
             });
         }
     }
@@ -258,6 +276,7 @@ mod tests {
                     bg_words: None,
                     section: None,
                     roman: None,
+                    agent: None,
                 },
                 LyricLine {
                     time_ms: 20_500,
@@ -266,6 +285,7 @@ mod tests {
                     bg_words: None,
                     section: None,
                     roman: None,
+                    agent: None,
                 },
             ]
         );
@@ -352,6 +372,7 @@ mod tests {
             bg_words: None,
             section: None,
             roman: None,
+            agent: None,
         })
         .expect("lyric line should serialize");
         assert_eq!(json["section"], serde_json::Value::Null);

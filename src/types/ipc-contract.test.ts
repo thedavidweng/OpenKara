@@ -31,6 +31,7 @@ import type {
   SeparationStatusSnapshot,
   Song,
   SongProperties,
+  TrackTransitionedEvent,
 } from "./ipc";
 
 interface CommandContract {
@@ -86,6 +87,27 @@ const PLAYBACK_COMMANDS: CommandContract[] = [
     frontendFn: "setStemVolume",
     hasArgs: true,
     rustParams: ["stem", "level"],
+  },
+  {
+    command: "set_preview_stem_state",
+    frontendFile: "src/lib/tauri/playback.ts",
+    frontendFn: "setPreviewStemState",
+    hasArgs: true,
+    rustParams: ["stem_id", "volume", "muted"],
+  },
+  {
+    command: "set_pitch_semitones",
+    frontendFile: "src/lib/tauri/playback.ts",
+    frontendFn: "setPitchSemitones",
+    hasArgs: true,
+    rustParams: ["semitones"],
+  },
+  {
+    command: "set_tempo_rate",
+    frontendFile: "src/lib/tauri/playback.ts",
+    frontendFn: "setTempoRate",
+    hasArgs: true,
+    rustParams: ["rate"],
   },
   {
     command: "load_stems",
@@ -375,6 +397,9 @@ describe("IPC command registry", () => {
       "seek",
       "set_volume",
       "set_stem_volume",
+      "set_preview_stem_state",
+      "set_pitch_semitones",
+      "set_tempo_rate",
       "load_stems",
       "get_playback_state",
       "get_audio_peaks",
@@ -577,6 +602,9 @@ describe("PlaybackStateSnapshot shape matches Rust PlaybackStateSnapshot", () =>
       stem_volumes: { vocals: 1.0, drums: 1.0, bass: 1.0, other: 1.0 },
       has_stems: false,
       stem_mode: null,
+      preview_stems: [],
+      pitch_semitones: 0,
+      tempo_rate: 1,
     };
     assertSnapshotShape(idle);
   });
@@ -594,8 +622,37 @@ describe("PlaybackStateSnapshot shape matches Rust PlaybackStateSnapshot", () =>
       stem_volumes: { vocals: 0.5, drums: 1.0, bass: 1.0, other: 1.0 },
       has_stems: true,
       stem_mode: "two_stem",
+      preview_stems: [],
+      pitch_semitones: 0,
+      tempo_rate: 1,
     };
     assertSnapshotShape(playing);
+  });
+
+  test("track-transitioned carries the incoming playback snapshot", () => {
+    const event: TrackTransitionedEvent = {
+      transition_serial: 2,
+      from_song_id: "first",
+      to_song_id: "second",
+      state: {
+        song_id: "second",
+        transport_generation: 2,
+        state: "playing",
+        is_playing: true,
+        position_ms: 0,
+        duration_ms: null,
+        buffered_ms: 0,
+        volume: 1,
+        stem_volumes: { vocals: 1, drums: 1, bass: 1, other: 1 },
+        has_stems: false,
+        stem_mode: null,
+        preview_stems: [],
+        pitch_semitones: 0,
+        tempo_rate: 1,
+      },
+    };
+    assertSnapshotShape(event.state);
+    expect(event.state.song_id).toBe(event.to_song_id);
   });
 
   test("loading snapshot has all required fields", () => {
@@ -611,6 +668,9 @@ describe("PlaybackStateSnapshot shape matches Rust PlaybackStateSnapshot", () =>
       stem_volumes: { vocals: 1.0, drums: 1.0, bass: 1.0, other: 1.0 },
       has_stems: false,
       stem_mode: null,
+      preview_stems: [],
+      pitch_semitones: 0,
+      tempo_rate: 1,
     };
     assertSnapshotShape(loading);
   });
@@ -630,6 +690,9 @@ describe("PlaybackStateSnapshot shape matches Rust PlaybackStateSnapshot", () =>
         stem_volumes: { vocals: 1.0, drums: 1.0, bass: 1.0, other: 1.0 },
         has_stems: false,
         stem_mode: null,
+        preview_stems: [],
+        pitch_semitones: 0,
+        tempo_rate: 1,
       };
       expect(snapshot.state).toBe(state);
     }
@@ -1222,6 +1285,9 @@ describe("Event payload shapes", () => {
         stem_volumes: { vocals: 1.0, drums: 1.0, bass: 1.0, other: 1.0 },
         has_stems: false,
         stem_mode: null,
+        preview_stems: [],
+        pitch_semitones: 0,
+        tempo_rate: 1,
       },
     };
     expect(event).toHaveProperty("ms");
@@ -1308,6 +1374,9 @@ describe("Serialization compatibility", () => {
       stem_volumes: { vocals: 1.0, drums: 1.0, bass: 1.0, other: 1.0 }, // not stemVolumes
       has_stems: false, // not hasStems
       stem_mode: null, // not stemMode
+      preview_stems: [], // not previewStems
+      pitch_semitones: 0, // not pitchSemitones
+      tempo_rate: 1, // not tempoRate
     };
     expect(snapshot.song_id).toBeDefined();
     expect(snapshot.transport_generation).toBeDefined();

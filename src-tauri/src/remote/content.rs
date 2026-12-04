@@ -296,6 +296,7 @@ impl<'a> RemoteContent<'a> {
             extension.as_deref(),
             &probe_metadata,
             streaming::ProxyConfig::none(),
+            Arc::new(|| true),
         )
         .map_err(|error| PlaybackError::AudioDecodeFailed(error.to_string()))?;
 

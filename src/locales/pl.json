@@ -225,7 +225,18 @@
     "seekToLine": "Przejdź do wiersza {{index}}",
     "reconnecting": "Ponowne łączenie… ({{attempt}}/{{max}})",
     "resync": "Zsynchronizowano ponownie −{{delta}} ms",
-    "reconnectFailed": "Ponowne łączenie nie powiodło się"
+    "reconnectFailed": "Ponowne łączenie nie powiodło się",
+    "soundSettings": "Ustawienia dźwięku",
+    "keyTempo": "Tonacja i tempo",
+    "keyTempoState": "Tonacja {{key}}, tempo {{tempo}}",
+    "key": "Tonacja",
+    "tempo": "Tempo",
+    "lowerKey": "Obniż tonację",
+    "raiseKey": "Podwyższ tonację",
+    "resetKey": "Zresetuj tonację",
+    "decreaseTempo": "Zmniejsz tempo",
+    "increaseTempo": "Zwiększ tempo",
+    "resetTempo": "Zresetuj tempo"
   },
   "progress": {
     "separating": "Rozdzielanie: {{title}}",
@@ -264,7 +275,10 @@
     "mute": "Wycisz: {{stem}}",
     "unmute": "Wyłącz wyciszenie: {{stem}}",
     "collapseStems": "Zwiń ścieżki",
-    "expandStems": "Rozwiń ścieżki"
+    "expandStems": "Rozwiń ścieżki",
+    "backingVocal": "Chórki",
+    "leadVocal": "Wokal prowadzący",
+    "namedLeadVocal": "Wokal prowadzący ({{name}})"
   },
   "lyrics": {
     "noLyrics": "Brak tekstu dla tego utworu",
@@ -301,7 +315,11 @@
     "offsetReset": "Resetuj przesunięcie tekstu",
     "offsetResetShort": "Resetuj",
     "switchToCentered": "Przełącz na tekst wyśrodkowany",
-    "switchToLeftAligned": "Przełącz na tekst wyrównany do lewej"
+    "switchToLeftAligned": "Przełącz na tekst wyrównany do lewej",
+    "singer1": "Wokalista 1",
+    "singer2": "Wokalista 2",
+    "both": "Oboje",
+    "singer": "Wokalista"
   },
   "songEdit": {
     "title": "Edytuj informacje o utworze",

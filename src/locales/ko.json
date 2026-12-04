@@ -223,7 +223,18 @@
     "seekToLine": "{{index}}번째 줄로 이동",
     "reconnecting": "다시 연결하는 중… ({{attempt}}/{{max}})",
     "resync": "재동기화됨 −{{delta}} ms",
-    "reconnectFailed": "다시 연결 실패"
+    "reconnectFailed": "다시 연결 실패",
+    "soundSettings": "사운드 설정",
+    "keyTempo": "키와 템포",
+    "keyTempoState": "키 {{key}}, 템포 {{tempo}}",
+    "key": "키",
+    "tempo": "템포",
+    "lowerKey": "키 낮추기",
+    "raiseKey": "키 높이기",
+    "resetKey": "키 초기화",
+    "decreaseTempo": "템포 낮추기",
+    "increaseTempo": "템포 높이기",
+    "resetTempo": "템포 초기화"
   },
   "progress": {
     "separating": "분리 중: {{title}}",
@@ -262,7 +273,10 @@
     "mute": "{{stem}} 음소거",
     "unmute": "{{stem}} 음소거 해제",
     "collapseStems": "스템 접기",
-    "expandStems": "스템 펼치기"
+    "expandStems": "스템 펼치기",
+    "backingVocal": "백킹 보컬",
+    "leadVocal": "리드 보컬",
+    "namedLeadVocal": "리드 보컬({{name}})"
   },
   "lyrics": {
     "noLyrics": "이 트랙에 사용할 수 있는 가사가 없어요",
@@ -299,7 +313,11 @@
     "offsetReset": "가사 오프셋 초기화",
     "offsetResetShort": "초기화",
     "switchToCentered": "가사를 가운데 정렬로 전환",
-    "switchToLeftAligned": "가사를 왼쪽 정렬로 전환"
+    "switchToLeftAligned": "가사를 왼쪽 정렬로 전환",
+    "singer1": "가수 1",
+    "singer2": "가수 2",
+    "both": "둘 다",
+    "singer": "가수"
   },
   "songEdit": {
     "title": "노래 정보 편집",

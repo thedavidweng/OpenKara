@@ -918,6 +918,9 @@ mod tests {
             },
             has_stems: false,
             stem_mode: None,
+            preview_stems: Vec::new(),
+            pitch_semitones: 0,
+            tempo_rate: 1.0,
         }
     }
 
@@ -935,6 +938,7 @@ mod tests {
                         bg_words: None,
                         section: None,
                         roman: None,
+                        agent: None,
                     },
                     LyricLine {
                         time_ms: 2_000,
@@ -943,6 +947,7 @@ mod tests {
                         bg_words: None,
                         section: None,
                         roman: None,
+                        agent: None,
                     },
                 ],
                 offset_ms: 100,
@@ -978,6 +983,7 @@ mod tests {
                 bg_words: None,
                 section: None,
                 roman: None,
+                agent: None,
             }],
             offset_ms: 100,
             is_loading: false,
@@ -1014,6 +1020,7 @@ mod tests {
                     bg_words: None,
                     section: None,
                     roman: None,
+                    agent: None,
                 }],
                 offset_ms: 100,
                 is_loading: false,
@@ -1047,6 +1054,7 @@ mod tests {
                     bg_words: None,
                     section: None,
                     roman: None,
+                    agent: None,
                 }],
                 offset_ms: 0,
                 is_loading: false,

@@ -90,6 +90,8 @@ pub struct HostConfig {
     pub(crate) engine_memory_limit: usize,
     pub(crate) registry_refresh_interval: Duration,
     pub(crate) official_registry: Option<StoredRegistry>,
+    pub(crate) dev_trusted_registry_origins: Vec<String>,
+    pub(crate) configuration_error: Option<HostError>,
     #[cfg(test)]
     pub(crate) allow_test_distribution_http: bool,
     #[cfg(test)]
@@ -101,7 +103,7 @@ pub struct HostConfig {
 }
 impl HostConfig {
     pub fn production(data_root: PathBuf, resource_root: PathBuf, host_version: String) -> Self {
-        Self {
+        let mut config = Self {
             data_root: data_root.join("streaming-sources"),
             resource_root,
             host_version,
@@ -114,6 +116,8 @@ impl HostConfig {
                 url: OFFICIAL_REGISTRY_URL.into(),
                 registry_id: OFFICIAL_REGISTRY_ID.into(),
             }),
+            dev_trusted_registry_origins: Vec::new(),
+            configuration_error: None,
             #[cfg(test)]
             allow_test_distribution_http: false,
             #[cfg(test)]
@@ -122,13 +126,17 @@ impl HostConfig {
             fixture_statuses: BTreeMap::new(),
             #[cfg(test)]
             fixture_upstreams: BTreeMap::new(),
-        }
+        };
+        config.configuration_error = super::dev_registry::from_environment(&mut config).err();
+        config
     }
     #[cfg(test)]
     pub(crate) fn fixture(data_root: PathBuf, host_version: String) -> Self {
         let mut config = Self::production(data_root.clone(), data_root, host_version);
         config.allow_test_distribution_http = true;
         config.official_registry = None;
+        config.dev_trusted_registry_origins.clear();
+        config.configuration_error = None;
         config
     }
     #[cfg(test)]

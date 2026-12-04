@@ -16,7 +16,7 @@ use crate::{
         error::PlaybackError,
         playback::{PlaybackStateSnapshot, PLAYBACK_ERROR_EVENT},
         remote_source::FetchEvent,
-        streaming::{self, StreamMetadata, StreamingTrack},
+        streaming::{self, KeepParked, StreamMetadata, StreamingTrack},
     },
     catalog::{streaming_preview_queue_id, ImportRefusalReason, StreamingPreviewOutcome},
     commands::{
@@ -34,16 +34,22 @@ use std::{
     sync::{mpsc, Arc},
     time::Duration,
 };
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
+
+#[path = "preview_multitrack.rs"]
+mod multitrack;
+
+#[cfg(test)]
+#[path = "preview_lifecycle_tests.rs"]
+mod preview_multitrack_tests;
 
 const PREVIEW_CACHE_DIR: &str = "preview-cache";
 /// Longest wait for the startup buffer before decoding starts anyway.
 const STARTUP_BUFFER_TIMEOUT: Duration = Duration::from_secs(20);
 
-#[derive(Clone)]
-struct PreviewContext {
+struct PreviewContext<R: Runtime = tauri::Wry> {
     state: AppState,
-    app_handle: AppHandle,
+    app_handle: AppHandle<R>,
     request: PlaybackRequest,
     song_id: String,
     source_id: String,
@@ -53,7 +59,23 @@ struct PreviewContext {
     remote_track_id: String,
 }
 
-impl PreviewContext {
+impl<R: Runtime> Clone for PreviewContext<R> {
+    fn clone(&self) -> Self {
+        Self {
+            state: self.state.clone(),
+            app_handle: self.app_handle.clone(),
+            request: self.request.clone(),
+            song_id: self.song_id.clone(),
+            source_id: self.source_id.clone(),
+            host: self.host.clone(),
+            work: self.work.clone(),
+            cancellation: self.cancellation.clone(),
+            remote_track_id: self.remote_track_id.clone(),
+        }
+    }
+}
+
+impl<R: Runtime> PreviewContext<R> {
     fn is_active(&self) -> bool {
         self.request.guard().is_current() && !self.cancellation.is_cancelled()
     }
@@ -66,6 +88,14 @@ impl PreviewContext {
             let _work = &work;
             guard.is_current() && !cancellation.is_cancelled()
         })
+    }
+
+    /// Holds no `WorkLease`: a decoder parked at EOF must be able to exit and
+    /// release the lease the source it owns keeps alive.
+    fn keep_parked(&self) -> KeepParked {
+        let guard = self.request.guard();
+        let cancellation = self.cancellation.clone();
+        Arc::new(move || guard.is_current() && !cancellation.is_cancelled())
     }
 
     fn send(&self, command: PlaybackCommand) -> Result<(), PlaybackError> {
@@ -151,18 +181,34 @@ pub(crate) fn start(
     Ok(snapshot)
 }
 
-fn run(ctx: &PreviewContext) -> Result<(), PlaybackError> {
+fn run<R: Runtime>(ctx: &PreviewContext<R>) -> Result<(), PlaybackError> {
+    if !ctx.is_active() {
+        return Ok(());
+    }
+    let mut pending = Some(resolve_outcome(ctx)?);
+    if let Some(StreamingPreviewOutcome::Multitrack(resolved)) =
+        pending.take_if(|outcome| matches!(outcome, StreamingPreviewOutcome::Multitrack(_)))
+    {
+        if let Err(error) = multitrack::start(ctx, resolved) {
+            ctx.fail_load(error);
+        }
+        return Ok(());
+    }
     let mut refreshed = false;
     let (cache, pipeline) = loop {
         if !ctx.is_active() {
             return Ok(());
         }
-        let (media, extension) = resolve_url(ctx)?;
+        let (media, extension) = match pending.take() {
+            Some(outcome) => stream_media(ctx, outcome)?,
+            None => resolve_url(ctx)?,
+        };
         let attempt = (|| {
             let file_size = content_length(&media, &ctx.alive())?;
             let cache_dir = ctx.state.shell.app_data_dir.join(PREVIEW_CACHE_DIR);
             let cache = open_cache(&cache_dir, &ctx.song_id, ctx.request.id(), file_size)?;
-            let pipeline = open_pipeline(&cache, media, &extension, ctx.alive())?;
+            let pipeline =
+                open_pipeline(&cache, media, &extension, ctx.alive(), ctx.keep_parked())?;
             Ok::<_, PlaybackError>((cache, pipeline))
         })();
         match attempt {
@@ -196,18 +242,14 @@ fn run(ctx: &PreviewContext) -> Result<(), PlaybackError> {
     Ok(())
 }
 
-fn supervise_preview(ctx: PreviewContext) {
+fn supervise_preview<R: Runtime>(ctx: PreviewContext<R>) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || loop {
-        let snapshot = match ctx.state.playback.playback.lock() {
-            Ok(mut playback) => playback.snapshot(),
+        let (snapshot, reached_eof) = match ctx.state.playback.playback.lock() {
+            Ok(mut playback) => (playback.snapshot(), playback.current_track_reached_eof()),
             Err(_) => return,
         };
         let active = snapshot.song_id.as_deref() == Some(ctx.song_id.as_str());
-        let finished = active
-            && !snapshot.is_playing
-            && snapshot
-                .duration_ms
-                .is_some_and(|duration| snapshot.position_ms >= duration);
+        let finished = active && !snapshot.is_playing && reached_eof;
         if finished {
             ctx.cancellation.cancel();
             return;
@@ -232,19 +274,36 @@ fn supervise_preview(ctx: PreviewContext) {
             return;
         }
         std::thread::sleep(Duration::from_millis(25));
-    });
+    })
 }
 
 /// The current audio URL and container extension for the context's track.
-fn resolve_url(ctx: &PreviewContext) -> Result<(PreviewMedia, String), PlaybackError> {
-    let outcome = resolve_streaming_preview(
+fn resolve_url<R: Runtime>(
+    ctx: &PreviewContext<R>,
+) -> Result<(PreviewMedia, String), PlaybackError> {
+    stream_media(ctx, resolve_outcome(ctx)?)
+}
+
+fn resolve_outcome<R: Runtime>(
+    ctx: &PreviewContext<R>,
+) -> Result<StreamingPreviewOutcome, PlaybackError> {
+    resolve_streaming_preview(
         &ctx.app_handle,
         &ctx.source_id,
         &ctx.remote_track_id,
         ctx.cancellation.clone(),
     )
-    .map_err(|error| PlaybackError::Internal(error.message))?;
+    .map_err(|error| PlaybackError::Internal(error.message))
+}
+
+fn stream_media<R: Runtime>(
+    ctx: &PreviewContext<R>,
+    outcome: StreamingPreviewOutcome,
+) -> Result<(PreviewMedia, String), PlaybackError> {
     match outcome {
+        StreamingPreviewOutcome::Multitrack(_) => Err(PlaybackError::Internal(
+            "the source changed this preview to a multitrack format".into(),
+        )),
         StreamingPreviewOutcome::Stream(resolved) => Ok((
             PreviewMedia::Host {
                 host: ctx.host.clone(),
@@ -335,6 +394,7 @@ fn open_pipeline(
     media: PreviewMedia,
     extension: &str,
     alive: Alive,
+    keep_parked: KeepParked,
 ) -> Result<Pipeline, PlaybackError> {
     let stopped = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stop = PipelineStop(Arc::clone(&stopped));
@@ -376,6 +436,7 @@ fn open_pipeline(
         Some(extension),
         &metadata,
         streaming::ProxyConfig::none(),
+        keep_parked,
     )
     .map_err(|error| PlaybackError::AudioDecodeFailed(error.to_string()))?;
     Ok(Pipeline {
@@ -391,8 +452,8 @@ fn open_pipeline(
 /// Watches one preview's fetch thread. The first URL expiry or run of
 /// failures re-resolves the URL once and swaps the source in at the current
 /// position; any later problem is reported and ends the listener.
-fn spawn_fetch_listener(
-    ctx: PreviewContext,
+fn spawn_fetch_listener<R: Runtime>(
+    ctx: PreviewContext<R>,
     cache: Arc<ChunkedCache>,
     fetch_event_rx: mpsc::Receiver<FetchEvent>,
     mut refreshed: bool,
@@ -447,8 +508,8 @@ fn spawn_fetch_listener(
 
 /// Re-resolve the URL and replace the playing source. `None` means the
 /// request was superseded or the track is no longer the active one.
-fn swap_source(
-    ctx: &PreviewContext,
+fn swap_source<R: Runtime>(
+    ctx: &PreviewContext<R>,
     cache: &Arc<ChunkedCache>,
 ) -> Result<Option<mpsc::Receiver<FetchEvent>>, PlaybackError> {
     let position_ms = {
@@ -465,7 +526,13 @@ fn swap_source(
     if !ctx.request.guard().is_current() {
         return Ok(None);
     }
-    let pipeline = open_pipeline(cache, media, &next_extension, ctx.alive())?;
+    let pipeline = open_pipeline(
+        cache,
+        media,
+        &next_extension,
+        ctx.alive(),
+        ctx.keep_parked(),
+    )?;
     ctx.send(PlaybackCommand::ReplaceStreamingSource {
         request_id: ctx.request.id(),
         song_id: ctx.song_id.clone(),
@@ -567,10 +634,22 @@ mod tests {
 
         let dir = tempfile::tempdir().expect("dir");
         let cache = open_cache(dir.path(), "stream:fixture:7", 1, size).expect("cache");
-        let pipeline = open_pipeline(&cache, PreviewMedia::Http(url), "wav", Arc::new(|| true))
-            .expect("pipeline");
+        let pipeline = open_pipeline(
+            &cache,
+            PreviewMedia::Http(url),
+            "wav",
+            Arc::new(|| true),
+            Arc::new(|| true),
+        )
+        .expect("pipeline");
         assert_eq!(pipeline.metadata.sample_rate_hz, 44_100);
         assert_eq!(pipeline.metadata.channels, 2);
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        while !pipeline.track.consumers().iter().all(|c| c.is_eof()) {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        drop(pipeline.track);
         pipeline
             .decode_handle
             .join()

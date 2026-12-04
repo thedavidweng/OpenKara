@@ -50,6 +50,9 @@ function playbackSnapshot(songId: string): PlaybackStateSnapshot {
     stem_volumes: { vocals: 1, drums: 1, bass: 1, other: 1 },
     has_stems: false,
     stem_mode: null,
+    preview_stems: [],
+    pitch_semitones: 0,
+    tempo_rate: 1,
   };
 }
 
@@ -319,6 +322,7 @@ describe("playback event modules", () => {
       transition_serial: 1,
       from_song_id: "song-a",
       to_song_id: "song-b",
+      state: playbackSnapshot("song-b"),
     });
 
     expect(onTrackTransitioned).toHaveBeenCalledWith("song-a", "song-b");

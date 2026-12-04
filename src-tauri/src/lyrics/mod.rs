@@ -7,4 +7,5 @@ pub mod lrcapi;
 pub mod lrclib;
 pub mod lys_parser;
 pub mod parser;
+mod ttml_agents;
 pub mod ttml_parser;

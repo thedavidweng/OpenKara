@@ -48,22 +48,45 @@
 
 ## 功能亮点
 
-- **本地音频导入** — 直接使用你已有的音乐，无需订阅，无需重复购买。
-- **AI 人声分离** — 在本地完成歌曲的人声与伴奏分离。
-- **流式播放** — 环形缓冲流式解码 + 分块缓存，弱网下自动切换带宽感知代理模式，失败按指数退避重试。
-- **远程资料库** — 连接 Google Drive、Dropbox 或 WebDAV 资料库。刷新、发布、重新授权都不会丢失本地状态。
-- **播放列表与轮唱** — 创建播放列表，为队列分配演唱者并轮换，也可按演唱者筛选队列。
-- **同步歌词** — 可从在线来源、内嵌标签或 `.lrc` 伴随文件加载时间同步歌词。
-- **歌词罗马音** — 13 种语言自动罗马音转写，含普通话、粤语、日语、韩语等，可按歌曲覆盖语言。
-- **CD+G 伴随图形** — 如果歌曲旁边有同名 `.cdg` 文件，OpenKara 会在全屏播放时渲染对应图形。
-- **AirPlay 投放** — 把 Karaoke 播放投放到 AirPlay 设备，支持观众端串流。
-- **可移植曲库** — 自包含的曲库目录，可放置在 NAS、USB 硬盘上，跨设备共享。
-- **跨平台** — 支持 macOS、Windows 和 Linux。
-- **四轨混音器** — 人声、鼓、贝斯、其他乐器独立音量控制。可折叠的伴奏滑块，展开查看各轨详情。
-- **双分离模式** — 可选择双轨（人声 + 伴奏）或四轨（人声 + 鼓 + 贝斯 + 其他）模式。支持将已分离的双轨曲目按需升级为四轨。
-- **高效音轨存储** — 分离后的音轨会以紧凑方式缓存，保持曲库占用可控。
-- **断点续传分离** — 逐块检查点机制，中途关闭应用后重启会自动从上次进度继续。
-- **后台完成提醒** — 分离在窗口失焦时完成会发送系统通知，不必守着几分钟的推理过程。
+- **本地音频导入**：直接使用你已有的音乐，无需订阅，无需重复购买。
+- **AI 人声分离**：在本地完成歌曲的人声与伴奏分离。
+- **流式播放**：环形缓冲流式解码 + 分块缓存，弱网下自动切换带宽感知代理模式，失败按指数退避重试。
+- **流媒体源**：从内置源注册表安装在沙盒中运行的音乐来源。
+- **多轨在线试听**：来源提供独立音轨时，可分别调整伴奏、主唱与和声的音量和静音状态。
+- **音调与速度控制**：音调可在 -6 到 +6 个半音之间调整，速度可在 0.50x 到 1.50x 之间调整，歌词仍按歌曲时间轴同步。
+- **远程资料库**：连接 Google Drive、Dropbox 或 WebDAV 资料库。刷新、发布、重新授权都不会丢失本地状态。
+- **播放列表与轮唱**：创建播放列表，为队列分配演唱者并轮换，也可按演唱者筛选队列。
+- **同步歌词**：可从在线来源、内嵌标签或 `.lrc` 伴随文件加载时间同步歌词。
+- **歌词罗马音**：13 种语言自动罗马音转写，含普通话、粤语、日语、韩语等，可按歌曲覆盖语言。
+- **CD+G 伴随图形**：如果歌曲旁边有同名 `.cdg` 文件，OpenKara 会在全屏播放时渲染对应图形。
+- **AirPlay 投放**：把 Karaoke 播放投放到 AirPlay 设备，支持观众端串流。
+- **可移植曲库**：自包含的曲库目录，可放置在 NAS、USB 硬盘上，跨设备共享。
+- **跨平台**：支持 macOS、Windows 和 Linux。
+- **四轨混音器**：人声、鼓、贝斯、其他乐器独立音量控制。可折叠的伴奏滑块，展开查看各轨详情。
+- **双分离模式**：可选择双轨（人声 + 伴奏）或四轨（人声 + 鼓 + 贝斯 + 其他）模式。支持将已分离的双轨曲目按需升级为四轨。
+- **高效音轨存储**：分离后的音轨会以紧凑方式缓存，保持曲库占用可控。
+- **断点续传分离**：逐块检查点机制，中途关闭应用后重启会自动从上次进度继续。
+- **后台完成提醒**：分离在窗口失焦时完成会发送系统通知，不必守着几分钟的推理过程。
+
+## KaraFun 流媒体源
+
+OpenKara 0.21 及更高版本可通过官方 `karafun-quickjs` 软件包播放 KaraFun 曲库。你需要使用包含流媒体源的桌面版本。完整播放歌曲还需要有效的 KaraFun 订阅。OpenKara 直接连接 KaraFun，无需安装或打开 KaraFun 桌面应用。
+
+### 设置与登录
+
+1. 打开**偏好设置 → 在线来源**。在**流媒体源**下选择**发现**，查看软件包所需的访问权限，然后安装 **KaraFun**。官方源注册表已内置，无需手动添加。
+2. 打开**已安装**并启用 KaraFun。新安装的源默认处于停用状态。
+3. 在歌曲目录中打开 KaraFun，选择**登录**。扫描二维码，然后在已登录 KaraFun 账号的浏览器中确认连接。重启 OpenKara 后，登录会话会自动恢复。
+
+### 浏览与演唱
+
+你可以搜索 KaraFun 曲库，也可以浏览**喜欢的歌曲**和**播放列表**。播放列表包括你的 KaraFun 歌单和 KaraFun 策划的流媒体播放列表。浏览过程只读取内容，不会修改这些收藏或歌单。
+
+选择歌曲即可开始**在线试听**。此来源不提供导入功能，播放不会在曲库中创建歌曲或播放列表，也不会保留永久副本。播放结束或来源任务停止后，临时试听文件会被删除。没有完整播放权限的歌曲会被拒绝，包括 KaraFun 只提供试听片段的歌曲。
+
+播放时打开**声音控制**，即可调整歌曲实际提供的音轨。根据歌曲版本，可能包括伴奏、和声，以及一路或多路主唱。每路音轨都有独立的音量与静音控制。对唱歌曲可以在主唱控制项中显示歌手名称，并在同步歌词中显示歌手标记。
+
+播放栏中的**音调和速度**按钮会打开包含这两项控制的小面板。音调范围为 -6 到 +6 个半音，速度范围为 0.50x 到 1.50x，每次调整 0.05x。任意一项偏离默认值时，按钮会高亮并显示当前数值。两项控制都可在播放过程中使用，同步歌词会跟随调整后的歌曲时间轴。加载另一首歌曲时，音调会重置为 0，速度会重置为 1.00x。
 
 ## 快速开始
 
@@ -128,12 +151,12 @@ pnpm tauri dev
 
 OpenKara 使用自定义 ONNX 格式的 [Demucs](https://github.com/adefossez/demucs) 模型进行音轨分离。模型由独立仓库维护：
 
-**[openkara-models](https://github.com/thedavidweng/openkara-models)** — 可复现的 ONNX 模型转换流水线
+**[openkara-models](https://github.com/thedavidweng/openkara-models)**：可复现的 ONNX 模型转换流水线
 
-| 模型          | 说明                             | 输入                          | 输出                           | 格式             |
-| ------------- | -------------------------------- | ----------------------------- | ------------------------------ | ---------------- |
-| `htdemucs`    | 标准 — Hybrid Transformer Demucs | 44.1 kHz 立体声音频（7.8 秒） | 4 条音轨：鼓、贝斯、其他、人声 | ONNX（opset 17） |
-| `htdemucs_ft` | 高质量 — 微调 4 模型集成         | 44.1 kHz 立体声音频（7.8 秒） | 4 条音轨：鼓、贝斯、其他、人声 | ONNX（opset 17） |
+| 模型          | 说明                            | 输入                          | 输出                           | 格式             |
+| ------------- | ------------------------------- | ----------------------------- | ------------------------------ | ---------------- |
+| `htdemucs`    | 标准：Hybrid Transformer Demucs | 44.1 kHz 立体声音频（7.8 秒） | 4 条音轨：鼓、贝斯、其他、人声 | ONNX（opset 17） |
+| `htdemucs_ft` | 高质量：微调 4 模型集成         | 44.1 kHz 立体声音频（7.8 秒） | 4 条音轨：鼓、贝斯、其他、人声 | ONNX（opset 17） |
 
 首次启动时，OpenKara 会将标准 `openkara-models` 资源（当前锁定为 generation 9）下载到应用数据目录。当前标准模型磁盘大小约为 199.8 MiB，可选的高质量模型约为 800.1 MiB。两者都已完成 ONNX Runtime 离线优化，并携带用于缓存失效的 metadata。详见 [openkara-models README](https://github.com/thedavidweng/openkara-models#readme) 了解转换流水线。开发环境和需要稳定输入的测试可运行 `./scripts/setup.sh` 填充 `src-tauri/models/`。
 
@@ -223,7 +246,7 @@ MyKaraokeLibrary/
         └── other.ogg           # 四轨模式
 ```
 
-数据库中的所有路径均为相对路径 — 曲库可以移动到 NAS、USB 硬盘或网络共享目录，任何操作系统上的 OpenKara 实例都可以直接打开使用。每台设备的配置（曲库位置）单独存储在应用数据目录中。
+数据库中的所有路径均为相对路径，曲库可以移动到 NAS、USB 硬盘或网络共享目录，任何操作系统上的 OpenKara 实例都可以直接打开使用。每台设备的配置（曲库位置）单独存储在应用数据目录中。
 
 ## 报告问题
 
@@ -231,7 +254,7 @@ OpenKara 会写入滚动日志文件（默认 info 级别，错误必录），�
 
 提交 issue 时，请附上**调试信息**，如有需要再附上**日志文件**：
 
-1. 打开**设置 → 关于**，点击**复制调试信息**，把结果粘贴到反馈中 — 其中包含应用版本、构建 SHA、操作系统/架构、catalog generation、模型与运行时状态、执行提供程序，以及日志文件路径。（macOS 上也可从**帮助 → 复制调试信息** 导出同样的信息。）
+1. 打开**设置 → 关于**，点击**复制调试信息**，把结果粘贴到反馈中。其中包含应用版本、构建 SHA、操作系统/架构、catalog generation、模型与运行时状态、执行提供程序，以及日志文件路径。（macOS 上也可从**帮助 → 复制调试信息** 导出同样的信息。）
 2. 如果问题可复现，请附上当前的日志文件。
 
 日志文件位置（`<date>` 为滚动日期，例如 `2026-07-25`）：
@@ -246,8 +269,8 @@ OpenKara 会写入滚动日志文件（默认 info 级别，错误必录），�
 
 ## 路线图
 
-- **[Changelog](./CHANGELOG.md)** — 已完成改动和版本记录
-- **[GitHub Project](https://github.com/users/thedavidweng/projects/2/views/1)** — 未来事项与优先级
+- **[Changelog](./CHANGELOG.md)**：已完成改动和版本记录
+- **[GitHub Project](https://github.com/users/thedavidweng/projects/2/views/1)**：未来事项与优先级
 
 **当前应用版本（源码）：** 与 `package.json` / `src-tauri/Cargo.toml` / `src-tauri/tauri.conf.json` 一致，截至文档更新为 **v0.9.0**。
 
@@ -287,14 +310,14 @@ pnpm tauri build             # 生产构建，生成平台特定安装包
 
 ### CI/CD
 
-- 推送到 `main` 会触发 CI 流程（[`.github/workflows/ci.yml`](./.github/workflows/ci.yml)）— 在 macOS、Windows、Linux 上运行 lint、构建和测试。
-- 推送版本标签（如 `v0.9.0`）会触发发布流程（[`.github/workflows/release.yml`](./.github/workflows/release.yml)）— 构建并上传二进制文件到 GitHub Release。
+- 推送到 `main` 会触发 CI 流程（[`.github/workflows/ci.yml`](./.github/workflows/ci.yml)）：在 macOS、Windows、Linux 上运行 lint、构建和测试。
+- 推送版本标签（如 `v0.9.0`）会触发发布流程（[`.github/workflows/release.yml`](./.github/workflows/release.yml)）：构建并上传二进制文件到 GitHub Release。
 
 ## 文档
 
-- [Changelog](./CHANGELOG.md) — 已交付改动与版本说明
-- [IPC 契约](./docs/references/contracts/) — 稳定的后端接口
-- [产品规格](./docs/references/product/) — 用户可见行为规格
+- [Changelog](./CHANGELOG.md)：已交付改动与版本说明
+- [IPC 契约](./docs/references/contracts/)：稳定的后端接口
+- [产品规格](./docs/references/product/)：用户可见行为规格
 
 ## 参与贡献
 
@@ -307,19 +330,19 @@ pnpm tauri build             # 生产构建，生成平台特定安装包
 
 ## 致谢
 
-- [Demucs](https://github.com/adefossez/demucs) — Meta Research 的 AI 音轨分离模型
-- [openkara-models](https://github.com/thedavidweng/openkara-models) — OpenKara 的 ONNX 模型转换流水线
-- [demucs.onnx](https://github.com/sevagh/demucs.onnx) — STFT/ISTFT 实值 ONNX 转换参考
-- [LRCLIB](https://lrclib.net) — 开放的同步歌词 API
-- [monochrome](https://github.com/monochrome-music/monochrome) — 歌词同步与 LRCLIB 集成方案参考
-- [amll-ttml-db](https://github.com/amll-dev/amll-ttml-db) — 社区维护的逐字歌词库（CC0）
-- [AMLL (Apple Music-like Lyrics)](https://github.com/amll-dev/applemusic-like-lyrics) — 歌词渲染手法（karaoke fill、弹簧、光晕）
-- [YesPlayMusic](https://github.com/qier222/YesPlayMusic) — 网易云登录、Cookie 会话与中国客户端地址
-- [Kaset](https://github.com/sozercan/kaset) — 公开 YouTube 观看页 WebView 播放，不走游客 `/player` 流地址
+- [Demucs](https://github.com/adefossez/demucs)：Meta Research 的 AI 音轨分离模型
+- [openkara-models](https://github.com/thedavidweng/openkara-models)：OpenKara 的 ONNX 模型转换流水线
+- [demucs.onnx](https://github.com/sevagh/demucs.onnx)：STFT/ISTFT 实值 ONNX 转换参考
+- [LRCLIB](https://lrclib.net)：开放的同步歌词 API
+- [monochrome](https://github.com/monochrome-music/monochrome)：歌词同步与 LRCLIB 集成方案参考
+- [amll-ttml-db](https://github.com/amll-dev/amll-ttml-db)：社区维护的逐字歌词库（CC0）
+- [AMLL (Apple Music-like Lyrics)](https://github.com/amll-dev/applemusic-like-lyrics)：歌词渲染手法（karaoke fill、弹簧、光晕）
+- [YesPlayMusic](https://github.com/qier222/YesPlayMusic)：网易云登录、Cookie 会话与中国客户端地址
+- [Kaset](https://github.com/sozercan/kaset)：公开 YouTube 观看页 WebView 播放，不走游客 `/player` 流地址
 
 ## 许可证
 
-[GNU AGPL v3.0 only](./LICENSE) — Copyright (c) 2025 David Weng
+[GNU AGPL v3.0 only](./LICENSE)：Copyright (c) 2025 David Weng
 
 历史授权与第三方许可见 [LICENSING.md](LICENSING.md)。外部贡献者需签署
 [CLA 1.0](CLA.md)：在 PR 回复机器人要求的声明即可，无需额外授权。

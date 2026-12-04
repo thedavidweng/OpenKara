@@ -3,6 +3,120 @@ use super::*;
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
+#[tokio::test]
+#[ignore = "requires OPENKARA_TEST_SOURCE_MANIFEST and OPENKARA_TEST_SOURCE_ENTRY"]
+async fn external_source_bundle_contract_runs_in_sandbox() {
+    let manifest_path = std::env::var("OPENKARA_TEST_SOURCE_MANIFEST").unwrap();
+    let entry_path = std::env::var("OPENKARA_TEST_SOURCE_ENTRY").unwrap();
+    let manifest: SourceManifest =
+        serde_json::from_slice(&std::fs::read(manifest_path).unwrap()).unwrap();
+    let source = std::fs::read_to_string(entry_path).unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let mut registry = RegistryFixture::new("org.openkara").await;
+    registry
+        .publish_sources(&[(manifest.clone(), source)])
+        .await;
+    let mut config = HostConfig::fixture(root.path().to_path_buf(), "99.0.0".into());
+    config.describe_timeout = Duration::from_secs(10);
+    let host = SourceHost::new(config).await.unwrap();
+    host.add_registry(&registry.url()).await.unwrap();
+    host.install_package(
+        registry.registry_id(),
+        &manifest.package_id,
+        None,
+        false,
+        false,
+    )
+    .await
+    .unwrap();
+    host.set_enabled(&manifest.source_id, true, false)
+        .await
+        .unwrap();
+    let description = host
+        .request(&manifest.source_id, "describe", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(description["contract_passed"], true);
+    for case in description
+        .get("contract_lyrics_cases")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let text = case["text"].as_str().unwrap();
+        let parsed = crate::lyrics::ttml_parser::parse_ttml(text).unwrap();
+        assert_eq!(serde_json::to_value(parsed).unwrap(), case["expected"]);
+    }
+    let contract_mux = description.get("contract_mux").cloned();
+    let expected_lyrics = description.get("contract_expected_lyrics").cloned();
+    if contract_mux.is_some() || expected_lyrics.is_some() {
+        use crate::catalog::{PluginStreamingSource, StreamingPreviewOutcome, StreamingSource};
+        let (host, source_id, data) = (
+            host.clone(),
+            manifest.source_id.clone(),
+            root.path().to_owned(),
+        );
+        tauri::async_runtime::spawn_blocking(move || {
+            let source = PluginStreamingSource::open(host, source_id, data).unwrap();
+            let StreamingPreviewOutcome::Multitrack(resolved) = source.preview("1").unwrap() else {
+                panic!("expected multitrack preview");
+            };
+            assert_eq!(resolved.container.format, "kit_mux_v1");
+            if let Some(mux) = contract_mux {
+                let container = decode_hex(mux["bytes_hex"].as_str().unwrap());
+                let expected: Vec<(u8, Vec<u8>)> = mux["stems"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|stem| {
+                        (
+                            u8::try_from(stem["entry_id"].as_u64().unwrap()).unwrap(),
+                            decode_hex(stem["bytes_hex"].as_str().unwrap()),
+                        )
+                    })
+                    .collect();
+                crate::services::track_load::assert_mux_demuxes_exactly(
+                    &container,
+                    &resolved.stems,
+                    &expected,
+                );
+            }
+            if let Some(expected) = expected_lyrics {
+                let stems: Vec<_> = resolved
+                    .stems
+                    .iter()
+                    .map(|stem| (stem.id.as_str(), stem.entry_id, stem.label.as_deref()))
+                    .collect();
+                assert_eq!(
+                    stems,
+                    [
+                        ("accompaniment", 2, None),
+                        ("backing_vocal", 3, None),
+                        ("lead_vocal_0", 4, Some("Alice & Co")),
+                        ("lead_vocal_1", 5, Some("Bob")),
+                    ]
+                );
+                let ttml = source.lyrics("1").unwrap().unwrap();
+                let parsed = crate::lyrics::ttml_parser::parse_ttml(&ttml).unwrap();
+                assert_eq!(serde_json::to_value(parsed).unwrap(), expected);
+            }
+        })
+        .await
+        .unwrap();
+    }
+    host.set_enabled(&manifest.source_id, false, false)
+        .await
+        .unwrap();
+}
+
+fn decode_hex(hex: &str) -> Vec<u8> {
+    assert_eq!(hex.len() % 2, 0, "odd-length hex");
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+        .collect()
+}
+
 const SOURCE: &str = r#"
 let calls = 0;
 const identity = {

@@ -223,7 +223,18 @@
     "seekToLine": "Lompat ke baris {{index}}",
     "reconnecting": "Menyambung ulang… ({{attempt}}/{{max}})",
     "resync": "Disinkronkan ulang −{{delta}} ms",
-    "reconnectFailed": "Gagal menyambung ulang"
+    "reconnectFailed": "Gagal menyambung ulang",
+    "soundSettings": "Kontrol suara",
+    "keyTempo": "Nada dan tempo",
+    "keyTempoState": "Nada {{key}}, tempo {{tempo}}",
+    "key": "Nada",
+    "tempo": "Tempo",
+    "lowerKey": "Turunkan nada",
+    "raiseKey": "Naikkan nada",
+    "resetKey": "Atur ulang nada",
+    "decreaseTempo": "Kurangi tempo",
+    "increaseTempo": "Tambah tempo",
+    "resetTempo": "Atur ulang tempo"
   },
   "progress": {
     "separating": "Memisahkan: {{title}}",
@@ -262,7 +273,10 @@
     "mute": "Bisukan {{stem}}",
     "unmute": "Suarakan {{stem}}",
     "collapseStems": "Ciutkan stem",
-    "expandStems": "Perluas stem"
+    "expandStems": "Perluas stem",
+    "backingVocal": "Vokal latar",
+    "leadVocal": "Vokal utama",
+    "namedLeadVocal": "Vokal utama ({{name}})"
   },
   "lyrics": {
     "noLyrics": "Tidak ada lirik untuk trek ini",
@@ -299,7 +313,11 @@
     "offsetReset": "Atur ulang offset lirik",
     "offsetResetShort": "Atur ulang",
     "switchToCentered": "Beralih ke lirik rata tengah",
-    "switchToLeftAligned": "Beralih ke lirik rata kiri"
+    "switchToLeftAligned": "Beralih ke lirik rata kiri",
+    "singer1": "Penyanyi 1",
+    "singer2": "Penyanyi 2",
+    "both": "Keduanya",
+    "singer": "Penyanyi"
   },
   "songEdit": {
     "title": "Edit Info Lagu",

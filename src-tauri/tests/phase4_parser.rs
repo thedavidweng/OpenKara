@@ -17,6 +17,7 @@ fn parses_lrc_lines_with_multiple_timestamps_and_ignores_metadata_tags() {
                 bg_words: None,
                 section: None,
                 roman: None,
+                agent: None,
             },
             LyricLine {
                 time_ms: 40_000,
@@ -25,6 +26,7 @@ fn parses_lrc_lines_with_multiple_timestamps_and_ignores_metadata_tags() {
                 bg_words: None,
                 section: None,
                 roman: None,
+                agent: None,
             },
             LyricLine {
                 time_ms: 41_500,
@@ -33,6 +35,7 @@ fn parses_lrc_lines_with_multiple_timestamps_and_ignores_metadata_tags() {
                 bg_words: None,
                 section: None,
                 roman: None,
+                agent: None,
             },
         ]
     );

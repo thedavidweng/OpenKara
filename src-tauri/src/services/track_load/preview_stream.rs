@@ -43,7 +43,7 @@ pub(super) enum MediaResponse {
 #[derive(Debug)]
 pub(super) struct MediaOpenError {
     pub message: String,
-    expired: bool,
+    pub expired: bool,
 }
 
 impl From<String> for MediaOpenError {
@@ -119,7 +119,15 @@ impl MediaResponse {
         }
     }
 
-    fn chunk(&mut self, alive: &Alive) -> Result<Option<Vec<u8>>, String> {
+    pub(super) fn content_length(&self) -> Option<u64> {
+        match self {
+            Self::Host(response) => response.content_length,
+            #[cfg(test)]
+            Self::Http(response) => response.content_length(),
+        }
+    }
+
+    pub(super) fn chunk(&mut self, alive: &Alive) -> Result<Option<Vec<u8>>, String> {
         match self {
             Self::Host(response) => tauri::async_runtime::block_on(async {
                 tokio::select! {

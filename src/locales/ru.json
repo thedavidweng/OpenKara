@@ -225,7 +225,18 @@
     "seekToLine": "Перейти к строке {{index}}",
     "reconnecting": "Переподключение… ({{attempt}}/{{max}})",
     "resync": "Пересинхронизация −{{delta}} мс",
-    "reconnectFailed": "Не удалось переподключиться"
+    "reconnectFailed": "Не удалось переподключиться",
+    "soundSettings": "Настройки звука",
+    "keyTempo": "Тональность и темп",
+    "keyTempoState": "Тональность {{key}}, темп {{tempo}}",
+    "key": "Тональность",
+    "tempo": "Темп",
+    "lowerKey": "Понизить тональность",
+    "raiseKey": "Повысить тональность",
+    "resetKey": "Сбросить тональность",
+    "decreaseTempo": "Замедлить темп",
+    "increaseTempo": "Ускорить темп",
+    "resetTempo": "Сбросить темп"
   },
   "progress": {
     "separating": "Разделение: {{title}}",
@@ -264,7 +275,10 @@
     "mute": "Заглушить {{stem}}",
     "unmute": "Включить {{stem}}",
     "collapseStems": "Свернуть дорожки",
-    "expandStems": "Развернуть дорожки"
+    "expandStems": "Развернуть дорожки",
+    "backingVocal": "Бэк-вокал",
+    "leadVocal": "Основной вокал",
+    "namedLeadVocal": "Основной вокал ({{name}})"
   },
   "lyrics": {
     "noLyrics": "Для этого трека нет текста",
@@ -301,7 +315,11 @@
     "offsetReset": "Сбросить смещение текста",
     "offsetResetShort": "Сброс",
     "switchToCentered": "Переключить текст по центру",
-    "switchToLeftAligned": "Переключить текст по левому краю"
+    "switchToLeftAligned": "Переключить текст по левому краю",
+    "singer1": "Певец 1",
+    "singer2": "Певец 2",
+    "both": "Оба",
+    "singer": "Певец"
   },
   "songEdit": {
     "title": "Изменить сведения о песне",

@@ -223,7 +223,18 @@
     "seekToLine": "Ga naar regel {{index}}",
     "reconnecting": "Opnieuw verbinden… ({{attempt}}/{{max}})",
     "resync": "Opnieuw gesynchroniseerd −{{delta}} ms",
-    "reconnectFailed": "Opnieuw verbinden mislukt"
+    "reconnectFailed": "Opnieuw verbinden mislukt",
+    "soundSettings": "Geluidsinstellingen",
+    "keyTempo": "Toonsoort en tempo",
+    "keyTempoState": "Toonsoort {{key}}, tempo {{tempo}}",
+    "key": "Toonsoort",
+    "tempo": "Tempo",
+    "lowerKey": "Toonsoort verlagen",
+    "raiseKey": "Toonsoort verhogen",
+    "resetKey": "Toonsoort resetten",
+    "decreaseTempo": "Tempo verlagen",
+    "increaseTempo": "Tempo verhogen",
+    "resetTempo": "Tempo resetten"
   },
   "progress": {
     "separating": "Scheiden: {{title}}",
@@ -262,7 +273,10 @@
     "mute": "{{stem}} dempen",
     "unmute": "Demping van {{stem}} opheffen",
     "collapseStems": "Sporen inklappen",
-    "expandStems": "Sporen uitklappen"
+    "expandStems": "Sporen uitklappen",
+    "backingVocal": "Achtergrondzang",
+    "leadVocal": "Hoofdzang",
+    "namedLeadVocal": "Hoofdzang ({{name}})"
   },
   "lyrics": {
     "noLyrics": "Geen songtekst beschikbaar voor dit nummer",
@@ -299,7 +313,11 @@
     "offsetReset": "Songtekst-offset resetten",
     "offsetResetShort": "Reset",
     "switchToCentered": "Songtekst naar het midden uitlijnen",
-    "switchToLeftAligned": "Songtekst links uitlijnen"
+    "switchToLeftAligned": "Songtekst links uitlijnen",
+    "singer1": "Zanger 1",
+    "singer2": "Zanger 2",
+    "both": "Beide",
+    "singer": "Zanger"
   },
   "songEdit": {
     "title": "Nummerinfo bewerken",

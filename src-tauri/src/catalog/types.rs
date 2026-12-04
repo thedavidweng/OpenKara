@@ -271,7 +271,46 @@ pub struct ResolvedStreamingUrl {
 #[derive(Debug, Clone)]
 pub enum StreamingPreviewOutcome {
     Stream(ResolvedStreamingUrl),
+    Multitrack(ResolvedMultitrack),
     Refusal(ImportRefusal),
+}
+
+#[cfg(feature = "streaming-sources")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PreviewStemRole {
+    Accompaniment,
+    LeadVocal,
+    BackingVocal,
+}
+
+#[cfg(feature = "streaming-sources")]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PreviewStemSpec {
+    pub id: String,
+    pub entry_id: u8,
+    pub role: PreviewStemRole,
+    pub label: Option<String>,
+    pub file_extension: String,
+    pub content_type: Option<String>,
+    pub size_bytes: u64,
+}
+
+#[cfg(feature = "streaming-sources")]
+#[derive(Debug, Clone, Deserialize)]
+pub struct PreviewContainer {
+    pub format: String,
+    #[serde(flatten)]
+    pub descriptor: crate::source_host::ResourceDescriptor,
+    pub size_bytes: Option<u64>,
+    pub duration_ms: Option<u64>,
+}
+
+#[cfg(feature = "streaming-sources")]
+#[derive(Debug, Clone, Deserialize)]
+pub struct ResolvedMultitrack {
+    pub container: PreviewContainer,
+    pub stems: Vec<PreviewStemSpec>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -153,13 +153,23 @@ fn sha512_sri(bytes: &[u8]) -> String {
 /// A mock Source Registry that serves engine packages as npm-style tarballs,
 /// so tests install them through the real registry path.
 pub(crate) struct RegistryFixture {
-    pub(crate) server: mockito::ServerGuard,
+    pub(crate) server: mockito::Server,
     registry_id: String,
 }
 impl RegistryFixture {
+    pub(crate) async fn on_port(registry_id: &str, port: u16) -> Self {
+        Self {
+            server: mockito::Server::new_with_opts_async(mockito::ServerOpts {
+                port,
+                ..Default::default()
+            })
+            .await,
+            registry_id: registry_id.into(),
+        }
+    }
     pub(crate) async fn new(registry_id: &str) -> Self {
         Self {
-            server: mockito::Server::new_async().await,
+            server: mockito::Server::new_with_opts_async(Default::default()).await,
             registry_id: registry_id.into(),
         }
     }

@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { Tooltip } from "@/components/Overlay/Tooltip";
 import { AudioLevelSlider } from "./AudioLevelSlider";
+import { SoundControls } from "./SoundControls";
+import { isOnlinePreviewQueueId } from "@/playback";
 import {
   createTrailingRateLimiter,
   type TrailingRateLimiter,
@@ -35,7 +37,13 @@ interface VolumeSlidersProps {
   previewMode?: boolean;
 }
 
-export function VolumeSliders({
+export function VolumeSliders(props: VolumeSlidersProps = {}) {
+  const songId = usePlayerStore((s) => s.snapshot?.song_id);
+  if (songId && isOnlinePreviewQueueId(songId)) return <SoundControls />;
+  return <LocalVolumeSliders {...props} />;
+}
+
+function LocalVolumeSliders({
   density = "relaxed",
   previewMode = false,
 }: VolumeSlidersProps = {}) {

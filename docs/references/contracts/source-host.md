@@ -213,6 +213,41 @@ once per retired source; a failed removal stays pending for the next call.
 host configuration. `SourceHost::new(config)` reads local state without a network
 request or source execution.
 
+### Development registry overrides
+
+Normal processes use HTTPS and `PublicResolver`. That resolver rejects
+loopback, private, and link-local addresses. Two process environment variables
+provide explicit development access:
+
+- `OPENKARA_DEV_TRUSTED_REGISTRY_ORIGINS` is a comma-separated list of exact
+  origins, for example `http://127.0.0.1:43101`. An unset or empty value
+  grants no access. The host trims spaces around entries. Each nonempty
+  entry must be an HTTP or HTTPS origin without a path, query, fragment,
+  userinfo, or trailing slash. An invalid entry fails host initialization
+  with `invalid_resource`.
+- `OPENKARA_DEV_OFFICIAL_REGISTRY_URL` replaces only the official registry
+  URL. An unset or empty value keeps the built-in URL. An HTTP or non-public
+  IP URL must use a trusted origin. A URL outside the permitted policy
+  fails host initialization with `invalid_resource`.
+
+The first variable permits HTTP and non-public destinations only for each
+listed origin. A different port, scheme, or hostname does not match.
+For example, trust for `http://127.0.0.1:43101` does not trust `localhost`,
+port `43102`, or HTTPS on the same port. Every redirect must pass the same
+check. Unlisted HTTPS origins still use `PublicResolver`.
+
+Trust applies to registry fetches, archive downloads, source requests,
+`open_media`, and `load_resource`. A source request or media/resource load
+must also match the package's declared origins. Header limits, integrity
+checks, and user consent do not change. The host reads both variables once
+in `HostConfig::production`. It does not persist them in source state.
+
+The URL override preserves registry id `org.openkara.sources`. Installed
+packages keep owner binding `registry:org.openkara.sources/<package_id>`.
+The local document must declare that registry id. The official registry
+still has its official update and removal rules. Use these overrides only
+in a development process with a trusted local registry.
+
 A release with runtime kind `openkara-js` and major 1 runs in the embedded
 QuickJS engine inside the host process. The host reads the manifest `entry`
 file as one ES module. The module's default export is an object. Each protocol
@@ -403,7 +438,9 @@ streams to a temporary file and atomically publishes the destination.
 The consumer supplies its work token. Cancellation interrupts DNS resolution,
 connection, redirects, and body reads before the consumer releases its work lease.
 `open_media` preserves HTTP status, including 403 and 410. A known expired
-RFC 3339 `expires_at` returns `media_expired` before a request. Preview uses
+RFC 3339 `expires_at` returns `media_expired` before a request. Descriptor
+validation rejects a non-null `expires_at` that is not RFC 3339 with
+`invalid_resource`. Preview uses
 these signals for its existing bounded descriptor refresh. File downloads and
 artwork reject unsuccessful responses.
 
@@ -418,6 +455,13 @@ redirects, and validates each redirect before connecting. This closes the gap
 between a safe lookup and a second unvalidated resolver. Cookies are removed on
 cross-origin redirects. Host-generated Range never enters the source header
 allowlist. At most five redirects are followed.
+
+Protocol 2.3 multitrack preview uses the same descriptor boundary for its
+container. The catalog adapter validates its format, stems, URL, and headers
+before it returns a multitrack preview result. The preview consumer must keep
+the complete container and stem list. Import refuses this variant with
+`unsupported_operation`. See the
+[multitrack schema](streaming-source-protocol.md#multitrack-preview).
 
 The engine sandbox limits what a source can reach, not what it does with the
 credentials supplied to it: a source can transmit its own credentials to its

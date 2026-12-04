@@ -8,13 +8,16 @@ export function QueueButton() {
   const queue = useQueueStore((s) => s.queue);
   const togglePanel = useQueueStore((s) => s.togglePanel);
   const isOpen = useQueueStore((s) => s.isOpen);
+  const countLabel = queue.length > 99 ? "99+" : String(queue.length);
+  const label =
+    queue.length > 0 ? `${t("queue.title")} ${countLabel}` : t("queue.title");
 
   return (
     <Tooltip label={t("queue.title")}>
       <button
         id="queue-button"
         onClick={togglePanel}
-        aria-label={t("queue.title")}
+        aria-label={label}
         aria-pressed={isOpen}
         data-playback-action="queue"
         data-active={isOpen ? "true" : undefined}
@@ -32,7 +35,7 @@ export function QueueButton() {
             data-queue-count-badge="true"
             className="absolute left-[25px] top-[8px] flex h-[14px] min-w-[14px] items-center justify-center rounded-full bg-[var(--color-border-light)] px-[3px] text-[9px] font-semibold leading-none tabular-nums text-[var(--color-text)]"
           >
-            {queue.length > 99 ? "99+" : queue.length}
+            {countLabel}
           </span>
         )}
       </button>

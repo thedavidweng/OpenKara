@@ -38,6 +38,7 @@ test.describe("Tauri IPC mock contract", () => {
       window.__OPENKARA_E2E__.setPlaybackSnapshot({
         has_stems: true,
         stem_mode: "two_stem",
+        preview_stems: [],
       }),
     );
 

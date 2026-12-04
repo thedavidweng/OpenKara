@@ -18,9 +18,20 @@ export function createPlaybackCommands(invoke: InvokeCommand): PlaybackBackend {
 
     setVolume: (level) =>
       invoke<PlaybackStateSnapshot>("set_volume", { level }),
+    setPitchSemitones: (semitones) =>
+      invoke<PlaybackStateSnapshot>("set_pitch_semitones", { semitones }),
+    setTempoRate: (rate) =>
+      invoke<PlaybackStateSnapshot>("set_tempo_rate", { rate }),
 
     setStemVolume: (stem, level) =>
       invoke<PlaybackStateSnapshot>("set_stem_volume", { stem, level }),
+
+    setPreviewStemState: (stemId, { volume, muted }) =>
+      invoke<PlaybackStateSnapshot>("set_preview_stem_state", {
+        stemId,
+        volume: volume ?? null,
+        muted: muted ?? null,
+      }),
 
     loadStems: () => invoke<PlaybackStateSnapshot>("load_stems"),
 

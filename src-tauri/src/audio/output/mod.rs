@@ -1,7 +1,15 @@
 mod cpal_stream;
 mod crossfade_render;
 mod mix_bus;
+pub(crate) mod pitch_tempo;
+mod pitch_tempo_render;
+#[cfg(test)]
+mod pitch_tempo_tests;
 mod resampler_cache;
+#[cfg(test)]
+mod resampler_continuity_tests;
+#[cfg(test)]
+mod transport_tests;
 
 pub use resampler_cache::ResamplerCache;
 
@@ -88,59 +96,133 @@ pub fn render_output_buffer(
     peak_accumulator: &mut PeakAccumulator,
     peak_ring: &PeakRing,
 ) -> usize {
-    output.fill(0.0);
+    let mut remaining = output;
+    let mut rendered_prefix = 0;
+    loop {
+        let output = &mut *remaining;
+        output.fill(0.0);
 
-    // Streaming: check buffer levels even while is_buffering (snapshot may
-    // report is_playing=false); otherwise recovery never clears the flag.
-    if playback
-        .current_track
-        .as_ref()
-        .is_some_and(|t| t.streaming.is_some())
-    {
-        let track = playback.current_track.as_mut().unwrap();
-        let streaming = track.streaming.as_mut().unwrap();
+        // Streaming: check buffer levels even while is_buffering (snapshot may
+        // report is_playing=false); otherwise recovery never clears the flag.
+        if playback
+            .current_track
+            .as_ref()
+            .is_some_and(|t| t.streaming.is_some())
+        {
+            let track = playback.current_track.as_mut().unwrap();
+            let streaming = track.streaming.as_mut().unwrap();
 
-        streaming.acknowledge_flush_if_needed();
+            streaming.acknowledge_flush_if_needed();
 
-        let below_low = streaming.any_consumer_below_low_water();
-        let all_above_high = streaming.all_consumers_above_high_water();
+            let below_low = streaming.any_consumer_below_low_water();
+            let all_above_high = streaming.all_consumers_above_high_water();
 
-        if below_low {
-            playback.is_buffering = true;
-            // A pending fade-out is the user's pause. Dropping it here would
-            // cancel the pause (is_playing stays true) whenever an underrun
-            // lands inside the fade window; `finalize_fade_if_complete`
-            // below completes it by wall clock even while no audio renders.
-            if !matches!(
-                playback.fade,
-                crate::audio::playback::FadeState::FadingAfterSeek { .. }
-                    | crate::audio::playback::FadeState::FadingOut { .. }
-            ) {
-                playback.fade = crate::audio::playback::FadeState::None;
-            }
-        } else if playback.is_buffering && all_above_high {
-            playback.is_buffering = false;
-            // FadingAfterSeek uses wall-clock Instant; reset when buffering
-            // clears so the seek-click mask is not already expired.
-            if let crate::audio::playback::FadeState::FadingAfterSeek { .. } = playback.fade {
-                playback.fade = crate::audio::playback::FadeState::FadingAfterSeek {
-                    start: std::time::Instant::now(),
-                };
+            if below_low {
+                playback.is_buffering = true;
+                // A pending fade-out is the user's pause. Dropping it here would
+                // cancel the pause (is_playing stays true) whenever an underrun
+                // lands inside the fade window; `finalize_fade_if_complete`
+                // below completes it by wall clock even while no audio renders.
+                if !matches!(
+                    playback.fade,
+                    crate::audio::playback::FadeState::FadingAfterSeek { .. }
+                        | crate::audio::playback::FadeState::FadingOut { .. }
+                ) {
+                    playback.fade = crate::audio::playback::FadeState::None;
+                }
+            } else if playback.is_buffering && all_above_high {
+                playback.is_buffering = false;
+                // FadingAfterSeek uses wall-clock Instant; reset when buffering
+                // clears so the seek-click mask is not already expired.
+                if let crate::audio::playback::FadeState::FadingAfterSeek { .. } = playback.fade {
+                    playback.fade = crate::audio::playback::FadeState::FadingAfterSeek {
+                        start: std::time::Instant::now(),
+                    };
+                }
             }
         }
+
+        playback.finalize_fade_if_complete();
+
+        if resampler_cache.dsp_revision != playback.dsp_revision {
+            resampler_cache.reset_dsp_state();
+            resampler_cache.dsp_revision = playback.dsp_revision;
+            if let Some(track) = playback.current_track.as_ref() {
+                let source_channels = track.original_audio.channels;
+                let input_capacity = resampler_cache.prewarm(
+                    track.transport_sample_rate_hz(),
+                    device_sample_rate,
+                    source_channels,
+                );
+                let scratch_samples = input_capacity * source_channels;
+                stem_scratch.resize(scratch_samples, 0.0);
+                mix_scratch.resize(scratch_samples, 0.0);
+            }
+        }
+        if playback.pitch_semitones == 0
+            && playback.tempo_rate == 1.0
+            && resampler_cache.pitch_tempo.active()
+        {
+            resampler_cache.pitch_tempo.release();
+        }
+        if playback.pitch_semitones == 0
+            && playback.tempo_rate == 1.0
+            && !resampler_cache.pitch_tempo.active()
+        {
+            break;
+        }
+        if (playback.is_buffering && !resampler_cache.pitch_tempo.released())
+            || (!playback.current_track_is_playing()
+                && !matches!(
+                    playback.fade,
+                    crate::audio::playback::FadeState::FadingOut { .. }
+                ))
+        {
+            return rendered_prefix;
+        }
+        let rendered = pitch_tempo_render::render(
+            playback,
+            &mut resampler_cache.pitch_tempo,
+            output,
+            device_sample_rate,
+            device_channels,
+        );
+        eq_processor.process(output, rendered);
+        let fade = playback.take_fade_gain().unwrap_or(1.0);
+        for sample in &mut output[..rendered] {
+            *sample = if eq_processor.is_fully_bypassed() {
+                sample.clamp(-1.0, 1.0)
+            } else {
+                soft_limit(*sample)
+            };
+            *sample *= fade;
+        }
+        peak_accumulator.process(output, rendered, device_channels, peak_ring);
+        if resampler_cache.pitch_tempo.finished()
+            && !resampler_cache.pitch_tempo.released()
+            && playback.current_track_is_playing()
+        {
+            playback.perform_gapless_swap();
+        }
+        if resampler_cache.pitch_tempo.finished() && resampler_cache.pitch_tempo.released() {
+            resampler_cache.reset_dsp_state();
+            if rendered < output.len() {
+                rendered_prefix += rendered;
+                remaining = &mut remaining[rendered..];
+                continue;
+            }
+        }
+        return rendered_prefix + rendered;
     }
+    let output = remaining;
 
-    playback.finalize_fade_if_complete();
-
-    // Snapshot after buffer-level update so is_buffering is current.
-    let snapshot = playback.snapshot();
     // Underrun: silence until rings recover (snapshot may still say playing).
     if playback.is_buffering {
-        return 0;
+        return rendered_prefix;
     }
     // Still render during FadingOut (envelope) and FadingIn (EOF resume must
     // reach the gapless swap; snapshot may report is_playing=false at EOF).
-    if !snapshot.is_playing
+    if !playback.current_track_is_playing()
         && !matches!(
             playback.fade,
             crate::audio::playback::FadeState::FadingOut { .. }
@@ -150,15 +232,14 @@ pub fn render_output_buffer(
             crate::audio::playback::FadeState::FadingIn { .. }
         )
     {
-        return 0;
+        return rendered_prefix;
     }
 
     let Some(track) = &playback.current_track else {
-        return 0;
+        return rendered_prefix;
     };
 
-    let master = snapshot.volume;
-    let sv = snapshot.stem_volumes;
+    let (master, sv) = playback.mix_levels();
     let render_frame = track.render_frame;
     let has_stems = track.stems.is_some();
     let has_streaming = track.streaming.is_some();
@@ -213,6 +294,8 @@ pub fn render_output_buffer(
             peak_accumulator.process(output, rendered_samples, device_channels, peak_ring);
 
             playback.advance_render_frame(src_frames_advanced);
+            playback.dsp_pending =
+                resampler_cache.has_carry() || crossfade_incoming_resampler_cache.has_carry();
 
             let mut total_rendered = rendered_samples;
             if !has_streaming
@@ -258,7 +341,7 @@ pub fn render_output_buffer(
                 }
             }
 
-            return total_rendered;
+            return rendered_prefix + total_rendered;
         }
     }
 
@@ -267,6 +350,22 @@ pub fn render_output_buffer(
         let streaming = track.streaming.as_mut().unwrap();
 
         match streaming {
+            crate::audio::streaming::StreamingTrack::DynamicStems {
+                channels,
+                consumers,
+            } => {
+                let gains = crate::audio::dynamic_stems::preview_gains(channels, master);
+                render_streaming_mix_bus(
+                    output,
+                    consumers,
+                    &gains,
+                    stem_scratch,
+                    mix_scratch,
+                    device_sample_rate,
+                    device_channels,
+                    resampler_cache,
+                )
+            }
             crate::audio::streaming::StreamingTrack::Single { consumer } => {
                 let gains = [master];
                 let mut consumers: [&mut crate::audio::streaming::AudioConsumer; 1] = [consumer];
@@ -409,6 +508,7 @@ pub fn render_output_buffer(
     peak_accumulator.process(output, rendered, device_channels, peak_ring);
 
     playback.advance_render_frame(src_frames_advanced);
+    playback.dsp_pending = resampler_cache.has_carry();
 
     if has_streaming {
         finalize_streaming_natural_end(playback);
@@ -458,7 +558,7 @@ pub fn render_output_buffer(
         }
     }
 
-    total_rendered
+    rendered_prefix + total_rendered
 }
 
 fn finalize_streaming_natural_end(playback: &mut PlaybackController) {

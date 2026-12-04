@@ -53,6 +53,12 @@ interface PlayerState {
   seek: (ms: number) => Promise<void>;
   setVolume: (level: number) => Promise<void>;
   setStemVolume: (stem: StemName, level: number) => Promise<void>;
+  setPreviewStemState: (
+    stemId: string,
+    state: { volume?: number; muted?: boolean },
+  ) => Promise<void>;
+  setPitchSemitones: (semitones: number) => Promise<void>;
+  setTempoRate: (rate: number) => Promise<void>;
   loadStems: () => Promise<void>;
   applyPlaybackPositionEvent: (event: PlaybackPositionEvent) => void;
   updateSnapshot: (snapshot: PlaybackStateSnapshot) => void;
@@ -307,6 +313,34 @@ export function createPlayerStore(
       setStemVolume: async (stem, level) => {
         try {
           await session.setStemVolume(stem, level);
+        } catch (e) {
+          notifyError(e);
+        }
+      },
+
+      setPreviewStemState: async (stemId, state) => {
+        try {
+          session.applySnapshot(
+            await backend.playback.setPreviewStemState(stemId, state),
+          );
+        } catch (e) {
+          notifyError(e);
+        }
+      },
+
+      setPitchSemitones: async (semitones) => {
+        try {
+          session.applySnapshot(
+            await backend.playback.setPitchSemitones(semitones),
+          );
+        } catch (e) {
+          notifyError(e);
+        }
+      },
+
+      setTempoRate: async (rate) => {
+        try {
+          session.applySnapshot(await backend.playback.setTempoRate(rate));
         } catch (e) {
           notifyError(e);
         }
