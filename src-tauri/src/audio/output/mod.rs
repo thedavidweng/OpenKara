@@ -96,75 +96,81 @@ pub fn render_output_buffer(
     peak_accumulator: &mut PeakAccumulator,
     peak_ring: &PeakRing,
 ) -> usize {
-    output.fill(0.0);
+    let mut remaining = output;
+    let mut rendered_prefix = 0;
+    loop {
+        let output = &mut *remaining;
+        output.fill(0.0);
 
-    // Streaming: check buffer levels even while is_buffering (snapshot may
-    // report is_playing=false); otherwise recovery never clears the flag.
-    if playback
-        .current_track
-        .as_ref()
-        .is_some_and(|t| t.streaming.is_some())
-    {
-        let track = playback.current_track.as_mut().unwrap();
-        let streaming = track.streaming.as_mut().unwrap();
+        // Streaming: check buffer levels even while is_buffering (snapshot may
+        // report is_playing=false); otherwise recovery never clears the flag.
+        if playback
+            .current_track
+            .as_ref()
+            .is_some_and(|t| t.streaming.is_some())
+        {
+            let track = playback.current_track.as_mut().unwrap();
+            let streaming = track.streaming.as_mut().unwrap();
 
-        streaming.acknowledge_flush_if_needed();
+            streaming.acknowledge_flush_if_needed();
 
-        let below_low = streaming.any_consumer_below_low_water();
-        let all_above_high = streaming.all_consumers_above_high_water();
+            let below_low = streaming.any_consumer_below_low_water();
+            let all_above_high = streaming.all_consumers_above_high_water();
 
-        if below_low {
-            playback.is_buffering = true;
-            // A pending fade-out is the user's pause. Dropping it here would
-            // cancel the pause (is_playing stays true) whenever an underrun
-            // lands inside the fade window; `finalize_fade_if_complete`
-            // below completes it by wall clock even while no audio renders.
-            if !matches!(
-                playback.fade,
-                crate::audio::playback::FadeState::FadingAfterSeek { .. }
-                    | crate::audio::playback::FadeState::FadingOut { .. }
-            ) {
-                playback.fade = crate::audio::playback::FadeState::None;
-            }
-        } else if playback.is_buffering && all_above_high {
-            playback.is_buffering = false;
-            // FadingAfterSeek uses wall-clock Instant; reset when buffering
-            // clears so the seek-click mask is not already expired.
-            if let crate::audio::playback::FadeState::FadingAfterSeek { .. } = playback.fade {
-                playback.fade = crate::audio::playback::FadeState::FadingAfterSeek {
-                    start: std::time::Instant::now(),
-                };
+            if below_low {
+                playback.is_buffering = true;
+                // A pending fade-out is the user's pause. Dropping it here would
+                // cancel the pause (is_playing stays true) whenever an underrun
+                // lands inside the fade window; `finalize_fade_if_complete`
+                // below completes it by wall clock even while no audio renders.
+                if !matches!(
+                    playback.fade,
+                    crate::audio::playback::FadeState::FadingAfterSeek { .. }
+                        | crate::audio::playback::FadeState::FadingOut { .. }
+                ) {
+                    playback.fade = crate::audio::playback::FadeState::None;
+                }
+            } else if playback.is_buffering && all_above_high {
+                playback.is_buffering = false;
+                // FadingAfterSeek uses wall-clock Instant; reset when buffering
+                // clears so the seek-click mask is not already expired.
+                if let crate::audio::playback::FadeState::FadingAfterSeek { .. } = playback.fade {
+                    playback.fade = crate::audio::playback::FadeState::FadingAfterSeek {
+                        start: std::time::Instant::now(),
+                    };
+                }
             }
         }
-    }
 
-    playback.finalize_fade_if_complete();
+        playback.finalize_fade_if_complete();
 
-    if resampler_cache.dsp_revision != playback.dsp_revision {
-        resampler_cache.reset_dsp_state();
-        resampler_cache.dsp_revision = playback.dsp_revision;
-        if let Some(track) = playback.current_track.as_ref() {
-            let source_channels = track.original_audio.channels;
-            let input_capacity = resampler_cache.prewarm(
-                track.transport_sample_rate_hz(),
-                device_sample_rate,
-                source_channels,
-            );
-            let scratch_samples = input_capacity * source_channels;
-            stem_scratch.resize(scratch_samples, 0.0);
-            mix_scratch.resize(scratch_samples, 0.0);
+        if resampler_cache.dsp_revision != playback.dsp_revision {
+            resampler_cache.reset_dsp_state();
+            resampler_cache.dsp_revision = playback.dsp_revision;
+            if let Some(track) = playback.current_track.as_ref() {
+                let source_channels = track.original_audio.channels;
+                let input_capacity = resampler_cache.prewarm(
+                    track.transport_sample_rate_hz(),
+                    device_sample_rate,
+                    source_channels,
+                );
+                let scratch_samples = input_capacity * source_channels;
+                stem_scratch.resize(scratch_samples, 0.0);
+                mix_scratch.resize(scratch_samples, 0.0);
+            }
         }
-    }
-    if playback.pitch_semitones == 0
-        && playback.tempo_rate == 1.0
-        && resampler_cache.pitch_tempo.active()
-    {
-        resampler_cache.pitch_tempo.release();
-    }
-    if playback.pitch_semitones != 0
-        || playback.tempo_rate != 1.0
-        || resampler_cache.pitch_tempo.active()
-    {
+        if playback.pitch_semitones == 0
+            && playback.tempo_rate == 1.0
+            && resampler_cache.pitch_tempo.active()
+        {
+            resampler_cache.pitch_tempo.release();
+        }
+        if playback.pitch_semitones == 0
+            && playback.tempo_rate == 1.0
+            && !resampler_cache.pitch_tempo.active()
+        {
+            break;
+        }
         if (playback.is_buffering && !resampler_cache.pitch_tempo.released())
             || (!playback.current_track_is_playing()
                 && !matches!(
@@ -172,7 +178,7 @@ pub fn render_output_buffer(
                     crate::audio::playback::FadeState::FadingOut { .. }
                 ))
         {
-            return 0;
+            return rendered_prefix;
         }
         let rendered = pitch_tempo_render::render(
             playback,
@@ -201,29 +207,18 @@ pub fn render_output_buffer(
         if resampler_cache.pitch_tempo.finished() && resampler_cache.pitch_tempo.released() {
             resampler_cache.reset_dsp_state();
             if rendered < output.len() {
-                return rendered
-                    + render_output_buffer(
-                        playback,
-                        &mut output[rendered..],
-                        stem_scratch,
-                        mix_scratch,
-                        crossfade_scratch,
-                        device_sample_rate,
-                        device_channels,
-                        resampler_cache,
-                        crossfade_incoming_resampler_cache,
-                        eq_processor,
-                        peak_accumulator,
-                        peak_ring,
-                    );
+                rendered_prefix += rendered;
+                remaining = &mut remaining[rendered..];
+                continue;
             }
         }
-        return rendered;
+        return rendered_prefix + rendered;
     }
+    let output = remaining;
 
     // Underrun: silence until rings recover (snapshot may still say playing).
     if playback.is_buffering {
-        return 0;
+        return rendered_prefix;
     }
     // Still render during FadingOut (envelope) and FadingIn (EOF resume must
     // reach the gapless swap; snapshot may report is_playing=false at EOF).
@@ -237,11 +232,11 @@ pub fn render_output_buffer(
             crate::audio::playback::FadeState::FadingIn { .. }
         )
     {
-        return 0;
+        return rendered_prefix;
     }
 
     let Some(track) = &playback.current_track else {
-        return 0;
+        return rendered_prefix;
     };
 
     let (master, sv) = playback.mix_levels();
@@ -346,7 +341,7 @@ pub fn render_output_buffer(
                 }
             }
 
-            return total_rendered;
+            return rendered_prefix + total_rendered;
         }
     }
 
@@ -563,7 +558,7 @@ pub fn render_output_buffer(
         }
     }
 
-    total_rendered
+    rendered_prefix + total_rendered
 }
 
 fn finalize_streaming_natural_end(playback: &mut PlaybackController) {

@@ -9,7 +9,7 @@ use std::sync::{
     Arc,
 };
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use symphonia::core::{
     codecs::audio::{AudioDecoder, AudioDecoderOptions},
     errors::Error as SymphoniaError,
@@ -165,6 +165,7 @@ pub type KeepParked = Arc<dyn Fn() -> bool + Send + Sync>;
 
 /// How often a parked decoder rechecks for a seek or for `KeepParked` turning false.
 const PARK_POLL: Duration = Duration::from_millis(5);
+const SEEK_FLUSH_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub fn ring_capacity(sample_rate: u32, channels: usize) -> usize {
     BUFFER_SECONDS as usize * sample_rate as usize * channels
@@ -1119,6 +1120,7 @@ fn run_decode_loop(
         };
 
         let mut offset = 0;
+        let mut flush_deadline = None;
         while offset < push_samples.len() {
             if seek_target.seek_pending() {
                 break;
@@ -1126,8 +1128,14 @@ fn run_decode_loop(
             if !prod.prod.read_is_held() {
                 return Ok(());
             }
-            // A callback may not have acknowledged the flush before its timeout.
             if prod.needs_flush.load(Ordering::Acquire) {
+                let deadline =
+                    flush_deadline.get_or_insert_with(|| Instant::now() + SEEK_FLUSH_TIMEOUT);
+                if Instant::now() >= *deadline {
+                    return Err(DecodeError::DecodeFailed(
+                        "audio callback did not acknowledge the seek flush".to_owned(),
+                    ));
+                }
                 std::thread::sleep(Duration::from_millis(1));
                 continue;
             }

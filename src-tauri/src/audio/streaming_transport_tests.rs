@@ -86,6 +86,20 @@ fn eof_with_buffered_tail_can_seek_back_and_drop_without_hanging() {
 }
 
 #[test]
+fn stalled_seek_flush_releases_the_decoder() {
+    let (consumer, _, handle) = spawn_decode_producer(&fixture()).unwrap();
+    wait_until(|| consumer.is_eof());
+    consumer.seek_target().store(22_050, Ordering::Release);
+    wait_until(|| consumer.needs_flush());
+    wait_until(|| handle.is_finished());
+    assert!(matches!(
+        handle.join().unwrap(),
+        Err(DecodeError::DecodeFailed(_))
+    ));
+    assert!(consumer.needs_flush());
+}
+
+#[test]
 fn pending_seek_is_not_a_drained_eof() {
     let (producer, consumer) = create_stream_pair(44_100, 2);
     producer.set_eof();

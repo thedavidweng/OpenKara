@@ -347,6 +347,17 @@ fn an_exhausted_retry_budget_fails_cleanly() {
 }
 
 #[test]
+fn partial_bytes_do_not_reset_the_retry_budget() {
+    let body = container();
+    let server = serve(body.clone(), vec![Step::CutBody(1); 3]);
+    let run = start_worker(&server.url, Some(body.len() as u64), None);
+    run.handle.join().expect("worker ends");
+    assert_eq!(*server.starts.lock().unwrap(), [0, 1, 2]);
+    assert_eq!(run.failures.lock().unwrap().len(), 1);
+    assert!(!session_dir_exists(&run.dir));
+}
+
+#[test]
 fn an_incompatible_refresh_fails_instead_of_playing_different_stems() {
     let body = container();
     let server = serve(body.clone(), vec![Step::Status(410)]);

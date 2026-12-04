@@ -31,6 +31,7 @@ import type {
   SeparationStatusSnapshot,
   Song,
   SongProperties,
+  TrackTransitionedEvent,
 } from "./ipc";
 
 interface CommandContract {
@@ -626,6 +627,32 @@ describe("PlaybackStateSnapshot shape matches Rust PlaybackStateSnapshot", () =>
       tempo_rate: 1,
     };
     assertSnapshotShape(playing);
+  });
+
+  test("track-transitioned carries the incoming playback snapshot", () => {
+    const event: TrackTransitionedEvent = {
+      transition_serial: 2,
+      from_song_id: "first",
+      to_song_id: "second",
+      state: {
+        song_id: "second",
+        transport_generation: 2,
+        state: "playing",
+        is_playing: true,
+        position_ms: 0,
+        duration_ms: null,
+        buffered_ms: 0,
+        volume: 1,
+        stem_volumes: { vocals: 1, drums: 1, bass: 1, other: 1 },
+        has_stems: false,
+        stem_mode: null,
+        preview_stems: [],
+        pitch_semitones: 0,
+        tempo_rate: 1,
+      },
+    };
+    assertSnapshotShape(event.state);
+    expect(event.state.song_id).toBe(event.to_song_id);
   });
 
   test("loading snapshot has all required fields", () => {

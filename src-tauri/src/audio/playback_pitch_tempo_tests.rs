@@ -1,4 +1,4 @@
-use super::{FadeState, PlaybackController};
+use super::{FadeState, PlaybackController, PlaybackStateSnapshot, TrackTransitionedEvent};
 use crate::audio::{
     decode::DecodedAudio,
     dynamic_stems::{PreviewStemChannel, PreviewStemRole},
@@ -68,6 +68,25 @@ fn local() -> PlaybackController {
     controller.start_track("local".into(), audio(), 0);
     controller.fade = FadeState::None;
     controller
+}
+
+#[test]
+fn track_transition_serializes_the_incoming_playback_snapshot() {
+    let state = PlaybackStateSnapshot {
+        song_id: Some("second".to_owned()),
+        transport_generation: 2,
+        ..PlaybackStateSnapshot::idle()
+    };
+    let serialized_state = serde_json::to_value(&state).unwrap();
+    let event = TrackTransitionedEvent {
+        transition_serial: 2,
+        from_song_id: "first".to_owned(),
+        to_song_id: "second".to_owned(),
+        state,
+    };
+    let payload = serde_json::to_value(event).unwrap();
+    assert_eq!(payload["state"], serialized_state);
+    assert_eq!(payload["state"]["song_id"], payload["to_song_id"]);
 }
 
 #[test]

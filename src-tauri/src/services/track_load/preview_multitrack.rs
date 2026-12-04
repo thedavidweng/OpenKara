@@ -28,8 +28,9 @@ use std::{io, path::Path, sync::Arc, time::Duration};
 #[path = "preview_multitrack_tests.rs"]
 mod tests;
 
-/// Consecutive connections without progress before the download fails.
+/// Consecutive connections without meaningful progress before the download fails.
 const MAX_FAILURES: u32 = 3;
+const MIN_RETRY_PROGRESS_BYTES: u64 = 1024;
 const STEP: Duration = Duration::from_millis(25);
 
 /// A re-resolved container that must describe the same bytes.
@@ -281,7 +282,7 @@ impl Fetch {
                 Attempt::Fatal(message) => return Err(message),
                 Attempt::Expired => self.refresh_link()?,
                 Attempt::Retry(message) => {
-                    self.failures = if self.received > before {
+                    self.failures = if self.received - before >= MIN_RETRY_PROGRESS_BYTES {
                         1
                     } else {
                         self.failures + 1

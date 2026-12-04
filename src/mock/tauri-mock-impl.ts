@@ -2,6 +2,7 @@ import type { InvokeCommand } from "@/lib/tauri/invoke";
 import type {
   LyricLine,
   MarketPackage,
+  PlaybackStateSnapshot,
   RegistryStatus,
   RetiredSource,
   SourceRegistryLink,
@@ -671,7 +672,8 @@ export function createTauriMock(data: any): TauriMockResult {
       next_cursor: !cursor && values.length > 2 ? `${sourceId}:next` : null,
     };
   }
-  let currentPlaybackSnapshot = {
+  let currentPlaybackSnapshot: PlaybackStateSnapshot = {
+    preview_stems: [],
     pitch_semitones: 0,
     tempo_rate: 1,
     ...data.playbackSnapshot,
@@ -1156,7 +1158,7 @@ export function createTauriMock(data: any): TauriMockResult {
                   : [
                       {
                         id: "bv",
-                        role: "backing_vocal",
+                        role: "backing_vocal" as const,
                         label: null,
                         volume: 1,
                         muted: false,
@@ -1168,7 +1170,7 @@ export function createTauriMock(data: any): TauriMockResult {
                   : [
                       {
                         id: "lead2",
-                        role: "lead_vocal",
+                        role: "lead_vocal" as const,
                         label: "Sam",
                         volume: 1,
                         muted: false,
@@ -1218,7 +1220,7 @@ export function createTauriMock(data: any): TauriMockResult {
       const targetMs = (args && args.ms) || 0;
       writePositionMs(targetMs);
       playheadAnchorMs = null;
-      const bufferingSnapshot = {
+      const bufferingSnapshot: PlaybackStateSnapshot = {
         ...currentPlaybackSnapshot,
         state: "buffering",
         is_playing: true,
@@ -1226,16 +1228,16 @@ export function createTauriMock(data: any): TauriMockResult {
         buffered_ms: targetMs,
       };
       currentPlaybackSnapshot = bufferingSnapshot;
-      const playingSnapshot = {
+      const playingSnapshot: PlaybackStateSnapshot = {
         ...bufferingSnapshot,
         state: "playing",
         position_ms: targetMs + 50,
-        buffered_ms: (currentPlaybackSnapshot as any).duration_ms || 354000,
+        buffered_ms: currentPlaybackSnapshot.duration_ms || 354000,
       };
       queueMicrotask(() => {
         emitMockEvent("playback-position", {
           ms: bufferingSnapshot.position_ms,
-          transport_generation: (bufferingSnapshot as any).transport_generation,
+          transport_generation: bufferingSnapshot.transport_generation,
           snapshot: clone(bufferingSnapshot),
         });
       });
@@ -1244,7 +1246,7 @@ export function createTauriMock(data: any): TauriMockResult {
         startPlayhead(playingSnapshot.position_ms);
         emitMockEvent("playback-position", {
           ms: playingSnapshot.position_ms,
-          transport_generation: (playingSnapshot as any).transport_generation,
+          transport_generation: playingSnapshot.transport_generation,
           snapshot: clone(playingSnapshot),
         });
         schedulePlaybackEnd();
@@ -1288,9 +1290,13 @@ export function createTauriMock(data: any): TauriMockResult {
       }
       return clone(currentPlaybackSnapshot);
     },
-    set_preview_stem_state: (args: any) => {
-      const stems = (currentPlaybackSnapshot as any).preview_stems ?? [];
-      if (!stems.some((stem: any) => stem.id === args?.stemId)) {
+    set_preview_stem_state: (args: {
+      stemId: string;
+      volume?: number | null;
+      muted?: boolean | null;
+    }) => {
+      const stems = currentPlaybackSnapshot.preview_stems;
+      if (!stems.some((stem) => stem.id === args?.stemId)) {
         throw {
           code: "invalid_playback_state",
           message: `no preview stem named ${args?.stemId}`,
@@ -1300,7 +1306,7 @@ export function createTauriMock(data: any): TauriMockResult {
       }
       currentPlaybackSnapshot = {
         ...currentPlaybackSnapshot,
-        preview_stems: stems.map((stem: any) =>
+        preview_stems: stems.map((stem) =>
           stem.id === args.stemId
             ? {
                 ...stem,
@@ -1312,7 +1318,7 @@ export function createTauriMock(data: any): TauriMockResult {
               }
             : stem,
         ),
-      } as typeof currentPlaybackSnapshot;
+      };
       return clone(currentPlaybackSnapshot);
     },
     load_stems: () => clone(currentPlaybackSnapshot),
