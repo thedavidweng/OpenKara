@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.22.0](https://github.com/thedavidweng/openkara/compare/v0.21.1...v0.22.0) (2026-12-05)
+
+
+### Features
+
+* **sources:** add multitrack Online Preview, pitch/tempo DSP, and duet TTML lyrics ([#765](https://github.com/thedavidweng/openkara/issues/765)) ([e5f3890](https://github.com/thedavidweng/openkara/commit/e5f38907275d3d127c03ae0bea2b9c8df0cbfcba))
+
+
+### Bug Fixes
+
+* **ci:** isolate Windows PowerShell zip extraction from PS7 module path ([#754](https://github.com/thedavidweng/openkara/issues/754)) ([c6ca170](https://github.com/thedavidweng/openkara/commit/c6ca1704f269d5fde222b71ae236a54e52bee517))
+* **deps:** resolve ws advisory GHSA-37g9-w4hg-h9qr ([#766](https://github.com/thedavidweng/openkara/issues/766)) ([12b353f](https://github.com/thedavidweng/openkara/commit/12b353fa575c39e6d5591f6c25729ed05dc9f981))
+* **player:** fit key/tempo control in compact playback bar ([#768](https://github.com/thedavidweng/openkara/issues/768)) ([f2e9ba6](https://github.com/thedavidweng/openkara/commit/f2e9ba64bbcfbd9ccd51a9e8be658de47aba0e6d))
+
 ## [0.21.1](https://github.com/thedavidweng/OpenKara/compare/v0.21.0...v0.21.1) (2026-11-25)
 
 
