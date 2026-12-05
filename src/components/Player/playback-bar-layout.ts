@@ -43,7 +43,9 @@ const PLAYBACK_BAR_LAYOUT_TOKENS: Record<
     masterVolumeWidthClass: "w-[80px]",
     outerPadding: 16,
     zoneGap: 12,
-    rightZoneGap: 6,
+    // The right zone (queue, key/tempo, two inline stems, master) must fit
+    // beside the left floor and center minimum at the 960px boundary.
+    rightZoneGap: 2,
     masterVolumeGap: 6,
     barHeightClass: "h-[78px]",
   },

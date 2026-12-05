@@ -48,7 +48,7 @@ describe("getPlaybackBarLayoutTokens", () => {
       masterVolumeWidthClass: "w-[80px]",
       outerPadding: 16,
       zoneGap: 12,
-      rightZoneGap: 6,
+      rightZoneGap: 2,
       masterVolumeGap: 6,
     });
     expect(getPlaybackBarLayoutTokens("tight")).toMatchObject({
