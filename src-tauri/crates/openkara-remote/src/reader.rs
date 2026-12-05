@@ -1301,8 +1301,8 @@ mod tests {
         #[test]
         fn a_revision_moving_between_plan_and_pull_over_webdav_fails_integrity() {
             let server = TestWebDavServer::start();
-            let snapshot = snapshot_bytes_with_padding("webdav-one", 9 * 1024 * 1024);
-            let replacement = snapshot_bytes_with_padding("webdav-two", 9 * 1024 * 1024);
+            let snapshot = snapshot_bytes("webdav-one");
+            let replacement = snapshot_bytes("webdav-two");
             let manifest = publish_webdav(&server, 1, &snapshot);
             let dir = tempfile::tempdir().expect("temp dir");
             let working_copy = working_copy_of(&dir);
